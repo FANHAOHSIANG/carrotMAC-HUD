@@ -10,6 +10,8 @@ class SceneLabTest(unittest.TestCase):
         result=view(raw,.1)
         self.assertEqual(len(result['objects']),2)
         self.assertEqual(len(result['cells']),1)
+        self.assertAlmostEqual(result['objects_ttl'],.35)
+        self.assertAlmostEqual(result['cells_ttl'],.6)
         self.assertEqual(view(raw,.5)['objects'],[])
         self.assertEqual(view(raw,.8)['cells'],[])
     def test_snapshot_receipt(self):

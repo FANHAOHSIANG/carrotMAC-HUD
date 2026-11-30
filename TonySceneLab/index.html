@@ -22,11 +22,11 @@ function draw(){
  const elapsed=(performance.now()-updated)/1000, fresh=state&&elapsed<.35;
  if(fresh){
   // Occupancy and tracked objects are already in the car frame; never invent positions.
-  for(const [d,y,z] of [...state.cells].sort((a,b)=>b[0]-a[0])){
+  for(const [d,y,z] of [...(elapsed<state.cells_ttl?state.cells:[])].sort((a,b)=>b[0]-a[0])){
     const p=project(d,y,z), q=project(d,y,z-.7), s=Math.max(3,scale/(1+d/18)*.5);
     polygon([[p[0]-s,p[1]],[p[0],p[1]-s*.55],[p[0]+s,p[1]],[p[0]+s,q[1]],[p[0],q[1]+s*.45],[p[0]-s,q[1]]],'#276f70aa','#65c5b5');
   }
-  for(const [k,d,y,heading] of [...state.objects].sort((a,b)=>b[1]-a[1])){
+  for(const [k,d,y,heading] of [...(elapsed<state.objects_ttl?state.objects:[])].sort((a,b)=>b[1]-a[1])){
     const p=project(d,y), s=Math.max(4,scale/(1+d/18)), wide=k==='person'||k==='bicycle'||k==='motorcycle'?.45:k==='truck'||k==='bus'?1.2:.9, height=k==='truck'||k==='bus'?1.8:1.25, depth=k==='person'?.35:1;
     const X=wide*s,Y=height*s;
     polygon([[p[0]-X,p[1]],[p[0]-X,p[1]-Y],[p[0],p[1]-Y-depth*s*.35],[p[0]+X,p[1]-Y],[p[0]+X,p[1]],[p[0],p[1]+depth*s*.25]],colors[k]||'#aaa','#354c56');

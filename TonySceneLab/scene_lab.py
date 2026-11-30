@@ -17,11 +17,12 @@ def num(x):
 def fresh(age,receipt,limit):
     return num(age) and num(receipt) and 0<=age and 0<=receipt and age+receipt<limit
 def view(raw,receipt,mode='live'):
-    result={'mode':mode,'objects':[],'cells':[],'junction':[],'unplaced':{},'sources':{},'detectorBackends':{},'objects_status':'waiting','cells_status':'waiting','cameras':{}}
+    result={'mode':mode,'objects':[],'cells':[],'junction':[],'unplaced':{},'sources':{},'detectorBackends':{},'objects_status':'waiting','cells_status':'waiting','objects_ttl':0,'cells_ttl':0,'cameras':{}}
     if not isinstance(raw,dict) or raw.get('version')!=1:
         return result
     if fresh(raw.get('objects_age'),receipt,.65):
         result['objects_status']='fresh'
+        result['objects_ttl']=.65-raw['objects_age']-receipt
         for row in (raw.get('objects') if isinstance(raw.get('objects'),list) else [])[:24]:
             if not isinstance(row,list) or len(row) not in (3,4):
                 continue
@@ -37,6 +38,7 @@ def view(raw,receipt,mode='live'):
                 result['junction'].append(line)
     if fresh(raw.get('cells_age'),receipt,.9):
         result['cells_status']='fresh'
+        result['cells_ttl']=.9-raw['cells_age']-receipt
         for row in (raw.get('cells') if isinstance(raw.get('cells'),list) else [])[:96]:
             if isinstance(row,list) and len(row)==3 and all(num(n) for n in row) and 2<=row[0]<=45.5 and abs(row[1])<=17.5 and 1<=row[2]<=6:
                 result['cells'].append(row)
