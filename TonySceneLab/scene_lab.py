@@ -16,8 +16,31 @@ def num(x):
     return type(x) in (int,float) and abs(x)<=1e100 and math.isfinite(x)
 def fresh(age,receipt,limit):
     return num(age) and num(receipt) and 0<=age and 0<=receipt and age+receipt<limit
+def pair_evidence(cameras, accepted, sent, receipt):
+    """Diagnostic only; a timestamp match does not establish spatial alignment."""
+    result={'status':'waiting','skew_ms':None,'frames':{}}
+    if not isinstance(cameras,dict) or not num(sent) or not num(receipt):
+        return result
+    stamps={}
+    for name in ('road','wide'):
+        frame=cameras.get(name)
+        if name not in accepted or not isinstance(frame,dict):
+            continue
+        stamp=frame.get('capture_time')
+        fid=frame.get('frame')
+        if not num(stamp) or type(fid) is not int or not 0<=fid<2**32 or not fresh(sent-stamp,receipt,.4):
+            continue
+        stamps[name]=stamp
+        result['frames'][name]=fid
+    if len(stamps)==2:
+        skew=abs(stamps['road']-stamps['wide'])
+        result['skew_ms']=round(skew*1000,3)
+        result['status']='timestamp_match' if skew<=.05 else 'skewed'
+    elif len(stamps)==1:
+        result['status']='single_camera'
+    return result
 def view(raw,receipt,mode='live'):
-    result={'mode':mode,'objects':[],'cells':[],'junction':[],'unplaced':{},'sources':{},'detectorBackends':{},'objects_status':'waiting','cells_status':'waiting','objects_ttl':0,'cells_ttl':0,'cameras':{}}
+    result={'mode':mode,'objects':[],'cells':[],'junction':[],'unplaced':{},'sources':{},'detectorBackends':{},'objects_status':'waiting','cells_status':'waiting','objects_ttl':0,'cells_ttl':0,'cameras':{},'camera_pair':{'status':'waiting','skew_ms':None,'frames':{}}}
     if not isinstance(raw,dict) or raw.get('version')!=1:
         return result
     if fresh(raw.get('objects_age'),receipt,.65):
@@ -80,6 +103,7 @@ def read_live(path,now):
                         continue
                     if decoded.startswith(b'\xff\xd8') and decoded.endswith(b'\xff\xd9'):
                         result['cameras'][name]=jpeg
+        result['camera_pair']=pair_evidence(cameras,result['cameras'],sent,receipt)
         return result
     except (OSError,ValueError,TypeError,struct.error):
         return view(None,0)
