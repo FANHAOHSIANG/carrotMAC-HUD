@@ -43,6 +43,8 @@ async function poll(){
   state=s;updated=performance.now();replayMode=s.mode==='replay';
   mode.textContent=replayMode?'離線回放（非即時）':'即時唯讀研究';
   status.textContent='物件 '+(s.objects_status==='fresh'?s.objects.length:'等待／過期')+' · 佔用 '+(s.cells_status==='fresh'?s.cells.length:'等待／過期')+' · '+Object.entries(s.detectorBackends).map(([k,v])=>k+':'+v).join(' ');
+  const pair=s.camera_pair||{}, pairLabels={waiting:'等待時間戳',single_camera:'單鏡頭有效',skewed:'不同步',timestamp_match:'時間戳配對'};
+  status.textContent+=' · 雙鏡頭 '+(pairLabels[pair.status]||'等待')+(typeof pair.skew_ms==='number'?' '+pair.skew_ms.toFixed(1)+' ms':'');
   info.textContent='僅研究顯示｜格線非車道線｜來源 '+(Object.keys(s.sources).join(' / ')||'未提供')+'｜未定位 '+Object.entries(s.unplaced).map(([k,v])=>(names[k]||k)+':'+v).join(' ');
   for(const name of ['road','wide']){
     let f=cams.querySelector('[data-camera="'+name+'"]');
