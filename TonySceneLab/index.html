@@ -1,0 +1,56 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Carrot Tony HUD Lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101a22;color:#e8eef0;font:16px -apple-system,BlinkMacSystemFont,sans-serif;height:100vh;display:flex;flex-direction:column}header{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:10px 15px;background:#202b35}header strong{font-size:20px}#status{font-size:14px;color:#b6c5cc}button{margin-left:auto;background:#364957;border:0;border-radius:8px;color:white;padding:9px 14px}main{flex:1;min-height:0;position:relative}canvas{width:100%;height:100%;display:block}#cameras{position:absolute;right:12px;top:12px;display:flex;gap:5px}figure{margin:0;background:#14222c;padding:4px;border-radius:6px}img{display:block;width:min(15vw,180px);height:auto}figcaption{font-size:11px;color:#d3dee2}footer{padding:8px 14px;font-size:13px;color:#afc0c9;background:#202b35}#replay{color:#f6c46b;font-weight:bold}
+</style><header><strong>Carrot · Tony Scene Lab</strong><span id="replay"></span><span id="status">等待資料</span><button id="full">全螢幕</button></header><main><canvas id="scene"></canvas><div id="cameras"></div></main><footer id="info">僅研究顯示｜格線為距離參考，不是辨識車道｜不作控車或安全判斷</footer>
+<script>
+const canvas=document.querySelector('#scene'), ctx=canvas.getContext('2d'), status=document.querySelector('#status'), mode=document.querySelector('#replay'), cams=document.querySelector('#cameras'), info=document.querySelector('#info');
+const names={car:'汽車',van:'廂型車',truck:'卡車',bus:'公車',motorcycle:'機車',bicycle:'自行車',person:'行人'};
+const colors={car:'#b2cbd4',van:'#c1d5db',truck:'#90aebd',bus:'#a4bad0',motorcycle:'#e0b96b',bicycle:'#e0b96b',person:'#eeb78b'};
+let state=null, updated=0, replayMode=false;
+document.querySelector('#full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
+function line(a,b,color,width=1){ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.stroke()}
+function polygon(points,fill,stroke){ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.closePath();ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.stroke()}}
+function draw(){
+ const r=canvas.getBoundingClientRect(), ratio=devicePixelRatio||1, w=r.width,h=r.height;
+ if(canvas.width!==Math.round(w*ratio)||canvas.height!==Math.round(h*ratio)){canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio)}
+ ctx.setTransform(ratio,0,0,ratio,0,0);
+ ctx.fillStyle='#101a22';ctx.fillRect(0,0,w,h);
+ const scale=Math.min(w/36,h/22), center=w*.5;
+ function project(d,y,z=0){const p=1/(1+d/18);return [center+y*scale*p,h*.93-d*(h*.83/65)*(.55+.45*p)-z*scale*p]}
+ for(let d=5;d<=65;d+=5){line(project(d,-18),project(d,18),'#2b414b');let p=project(d,18);ctx.fillStyle='#68808b';ctx.font='11px sans-serif';ctx.fillText(d+' m',p[0]+5,p[1])}
+ for(let y=-18;y<=18;y+=3)line(project(1,y),project(65,y),'#243844');
+ const elapsed=(performance.now()-updated)/1000, fresh=state&&elapsed<.35;
+ if(fresh){
+  // Occupancy and tracked objects are already in the car frame; never invent positions.
+  for(const [d,y,z] of [...state.cells].sort((a,b)=>b[0]-a[0])){
+    const p=project(d,y,z), q=project(d,y,z-.7), s=Math.max(3,scale/(1+d/18)*.5);
+    polygon([[p[0]-s,p[1]],[p[0],p[1]-s*.55],[p[0]+s,p[1]],[p[0]+s,q[1]],[p[0],q[1]+s*.45],[p[0]-s,q[1]]],'#276f70aa','#65c5b5');
+  }
+  for(const [k,d,y,heading] of [...state.objects].sort((a,b)=>b[1]-a[1])){
+    const p=project(d,y), s=Math.max(4,scale/(1+d/18)), wide=k==='person'||k==='bicycle'||k==='motorcycle'?.45:k==='truck'||k==='bus'?1.2:.9, height=k==='truck'||k==='bus'?1.8:1.25, depth=k==='person'?.35:1;
+    const X=wide*s,Y=height*s;
+    polygon([[p[0]-X,p[1]],[p[0]-X,p[1]-Y],[p[0],p[1]-Y-depth*s*.35],[p[0]+X,p[1]-Y],[p[0]+X,p[1]],[p[0],p[1]+depth*s*.25]],colors[k]||'#aaa','#354c56');
+    if(typeof heading==='number') {const a=project(d,y,.1), b=project(Math.max(0,d+Math.cos(heading)*2.5),y+Math.sin(heading)*2.5,.1);line(a,b,'#ffd16a',3)}
+    ctx.font='bold 12px sans-serif';ctx.textAlign='center';ctx.fillStyle='#e4edf1';ctx.fillText(names[k]+' '+d.toFixed(1)+'m',p[0],p[1]-Y-6);ctx.textAlign='start';
+  }
+ }
+ const p=project(0,0);ctx.fillStyle='#f0f1f0';ctx.fillRect(p[0]-scale*.8,p[1]-scale*1.25,scale*1.6,scale*1.4);ctx.fillStyle='#526c78';ctx.fillRect(p[0]-scale*.6,p[1]-scale*.95,scale*1.2,scale*.38);
+ requestAnimationFrame(draw)
+}
+async function poll(){
+ try{
+  const r=await fetch('/api/scene',{cache:'no-store',signal:AbortSignal.timeout(350)});if(!r.ok)throw Error('HTTP');const s=await r.json();
+  state=s;updated=performance.now();replayMode=s.mode==='replay';
+  mode.textContent=replayMode?'離線回放（非即時）':'即時唯讀研究';
+  status.textContent='物件 '+(s.objects_status==='fresh'?s.objects.length:'等待／過期')+' · 佔用 '+(s.cells_status==='fresh'?s.cells.length:'等待／過期')+' · '+Object.entries(s.detectorBackends).map(([k,v])=>k+':'+v).join(' ');
+  info.textContent='僅研究顯示｜格線非車道線｜來源 '+(Object.keys(s.sources).join(' / ')||'未提供')+'｜未定位 '+Object.entries(s.unplaced).map(([k,v])=>(names[k]||k)+':'+v).join(' ');
+  for(const name of ['road','wide']){
+    let f=cams.querySelector('[data-camera="'+name+'"]');
+    if(s.cameras[name]){if(!f){f=document.createElement('figure');f.dataset.camera=name;let img=document.createElement('img'),cap=document.createElement('figcaption');cap.textContent=name.toUpperCase();f.append(img,cap);cams.append(f)}f.firstChild.src='data:image/jpeg;base64,'+s.cameras[name]}
+    else if(f)f.remove();
+  }
+ }catch{state=null;status.textContent='資料中斷，清除畫面';cams.replaceChildren()}
+ setTimeout(poll,100)
+}
+requestAnimationFrame(draw);poll();
+</script></html>
