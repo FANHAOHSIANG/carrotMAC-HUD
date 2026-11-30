@@ -13,7 +13,7 @@ HERE=Path(__file__).resolve().parent
 CACHE=Path(os.environ.get('CARROT_HUD_DIR',Path.home()/'Library/Caches/io.zoompilot.jetlink/carrot-hud'))
 KINDS={'car','van','truck','bus','motorcycle','bicycle','person'}
 def num(x):
-    return type(x) in (int,float) and math.isfinite(x)
+    return type(x) in (int,float) and abs(x)<=1e100 and math.isfinite(x)
 def fresh(age,receipt,limit):
     return num(age) and num(receipt) and 0<=age and 0<=receipt and age+receipt<limit
 def view(raw,receipt,mode='live'):
@@ -31,8 +31,15 @@ def view(raw,receipt,mode='live'):
             if isinstance(k,str) and k in KINDS and num(d) and num(y) and 1<=d<=65 and abs(y)<=18 and (h is None or num(h) and abs(h)<=math.pi*2):
                 result['objects'].append([k,d,y,h])
         for key in ('sources','detectorBackends','unplaced'):
-            if isinstance(raw.get(key),dict):
-                result[key]=raw[key]
+            metadata=raw.get(key)
+            if not isinstance(metadata,dict):
+                continue
+            if key=='sources':
+                result[key]={k:v for k,v in metadata.items() if k in ('road','wide') and isinstance(v,list) and len(v)==2 and all(num(n) for n in v)}
+            elif key=='detectorBackends':
+                result[key]={k:v for k,v in metadata.items() if k in ('road','wide') and v in ('cpu','chestnut')}
+            else:
+                result[key]={k:v for k,v in metadata.items() if k in KINDS and type(v) is int and 0<v<=24}
         for line in (raw.get('junction') if isinstance(raw.get('junction'),list) else [])[:8]:
             if isinstance(line,list) and 2<=len(line)<=16 and all(isinstance(pt,list) and len(pt)==2 and all(num(n) for n in pt) and abs(pt[0])<75 and abs(pt[1])<110 for pt in line):
                 result['junction'].append(line)
@@ -67,7 +74,10 @@ def read_live(path,now):
                 stamp=frame.get('capture_time',frame.get('time'))
                 jpeg=frame.get('jpeg')
                 if num(stamp) and fresh(sent-stamp,receipt,.4) and isinstance(jpeg,str) and len(jpeg)<=28000:
-                    decoded=base64.b64decode(jpeg,validate=True)
+                    try:
+                        decoded=base64.b64decode(jpeg,validate=True)
+                    except ValueError:
+                        continue
                     if decoded.startswith(b'\xff\xd8') and decoded.endswith(b'\xff\xd9'):
                         result['cameras'][name]=jpeg
         return result
