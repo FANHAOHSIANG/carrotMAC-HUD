@@ -23,4 +23,25 @@ class SceneLabTest(unittest.TestCase):
             self.assertEqual(read_live(p,201)['objects'],[])
     def test_replay_label(self):
         self.assertEqual(view({'version':1},0,'replay')['mode'],'replay')
+    def test_corrupt_camera_does_not_clear_valid_scene(self):
+        packet={'version':1,'sent':100,'tony_scene_v1':{'version':1,'objects_age':.1,'objects':[['van',20,0]]},
+                'cameras':{'road':{'capture_time':99.9,'jpeg':'!!!!'},'wide':{'capture_time':99.9,'jpeg':'/9j/2Q=='}}}
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/'snapshot.packet'
+            p.write_bytes(struct.pack('<d',200)+json.dumps(packet).encode())
+            result=read_live(p,200.1)
+            self.assertEqual(result['objects'][0][0],'van')
+            self.assertNotIn('road',result['cameras'])
+            self.assertEqual(result['cameras']['wide'],'/9j/2Q==')
+    def test_metadata_and_invalid_numbers_are_bounded(self):
+        raw={'version':1,'objects_age':.1,'objects':[['van',10**400,0],['car',12,0]],
+             'sources':{'road':[float('nan'),1],'wide':[1,2],'other':[1,2]},
+             'detectorBackends':{'road':'cpu','wide':{'invalid':1}},
+             'unplaced':{'car':2,'van':True,'truck':25}}
+        result=view(raw,0)
+        self.assertEqual(result['objects'],[['car',12,0,None]])
+        self.assertEqual(result['sources'],{'wide':[1,2]})
+        self.assertEqual(result['detectorBackends'],{'road':'cpu'})
+        self.assertEqual(result['unplaced'],{'car':2})
+        json.dumps(result,allow_nan=False)
 if __name__=='__main__': unittest.main()
