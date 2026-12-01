@@ -1,0 +1,11 @@
+# Offline representation study decision — 2026-12-02
+
+## User-reported execution evidence
+V1 (synthetic random hidden states): 3,749,760 parameters, best epoch 1. 32 validation samples, student relative L2 0.2710006, constant 0.2560146, ridge 0.2653320. Cross-platform RMSE 1.2433e-7. Student failed the simple baseline. The validation split was also used for checkpoint selection.
+
+V2 (self-authored non-driving short texts, disjoint template groups but overlapping vocabulary): source 705985b9bf3c885d1ac00e951eb9f3cfef2e21de. User-provided text-research-summary.json reports 128 train, 32 validation, 32 held-out test examples; 164,224 parameters, best epoch 2. Validation relative L2 constant 0.3201512, ridge 0.3046423, student 0.3111984. Test relative L2 constant 0.3950003, ridge 0.3902280, student 0.3978565; student minus ridge 0.0076286. Decision no_student_advantage. Mac PyTorch MPS test aggregate identical to Windows: relative L2 0.3978565, cosine 0.9168964; P50 0.248229 ms, P95 0.282039 ms. Target variation fraction 0.1685345. These are reported aggregates, not independently reproduced tests. No raw data or weights committed. No MLX student validation, no driving model.
+
+## Research gate
+STOP scaling these two pooled representation prototypes. Neither beats the strongest simple baseline on its evaluated split. Increasing epochs or repeating the same experiment is not justified. Preserve both local checkpoints, reports, and the bounded two-host queue. Do not interpret high cosine similarity, a small parameter count, or pooled-student latency as evidence of end-to-end model compression, driving capability, or safety. V1 and V2 differ in inputs and architecture and are not a controlled speed comparison.
+
+Next step, if a separate non-driving representation research objective is desired: define an independently sourced non-driving benchmark and a meaningful task-level metric before training, with independent held-out evaluation and simple baselines. Do not request another local training run until there is a justified experiment. This project has not produced a complete distilled Lat2V model; these independent pooled outputs cannot replace its modules. No vehicle integration or deployment.
