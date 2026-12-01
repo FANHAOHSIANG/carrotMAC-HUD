@@ -11,7 +11,11 @@ segment=""
 mode=--load-only
 if [[ $# -gt 1 ]]; then echo "Usage: $0 [--load-only|--synthetic-smoke|--benchmark-precision|--profile-lat2v|--benchmark-prefill|segment]"; exit 2; fi
 if [[ $# -gt 0 ]]; then segment="$1"; fi
-if [[ "$segment" == --coreml-vision-probe ]]; then
+if [[ "$segment" == --coreml-output-ab ]]; then
+  mode=--coreml-output-ab
+  segment=""
+  echo "Core ML / MLX 離線合成輸出 A/B 比較"
+elif [[ "$segment" == --coreml-vision-probe ]]; then
   mode=--coreml-vision-probe
   segment=""
   echo "Core ML 視覺特徵離線轉換與效能檢查（不輸出軌跡）"
@@ -50,6 +54,16 @@ py="$venv/bin/python"
 "$py" -m pip install 'git+https://github.com/SMJD11/mlx-vla.git@43893667449fd5cdc621a8c8da3624ce014f202f'
 "$py" -m unittest discover -s tools/alpamayo-mlx -p 'test_*.py' -v
 run="$(mktemp -d "$base/run.XXXXXX")"
+if [[ "$mode" == --coreml-output-ab ]]; then
+  "$py" -m pip install "torch==2.7.0" "coremltools==9.0"
+  if "$py" tools/alpamayo-mlx/coreml_vision_probe.py --offline-bench --compare-synthetic-outputs --output "$run/coreml" 2>&1 | tee "$run/coreml-ab.log"; then
+    open "$run"
+    exit 0
+  else
+    open "$run"
+    exit 1
+  fi
+fi
 if [[ "$mode" == --coreml-vision-probe ]]; then
   "$py" -m pip install "torch==2.7.0" "coremltools==9.0"
   if "$py" tools/alpamayo-mlx/coreml_vision_probe.py --offline-bench --output "$run/coreml" 2>&1 | tee "$run/coreml.log"; then

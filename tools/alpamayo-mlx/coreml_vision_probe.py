@@ -82,10 +82,86 @@ def build_torch_vision(model, grid, mx, torch):
             return self.merge2(F.gelu(self.merge1(x),approximate="none"))
     return FixedVision().eval().requires_grad_(False)
 
+def compute_plan_summary(converted,ct):
+    from collections import Counter
+    result = {"runtime_ane_execution_verified":False}
+    try:
+        result["available_devices"] = [type(d).__name__ for d in ct.models.MLModel.get_available_compute_devices()]
+        plan = ct.models.compute_plan.MLComputePlan.load_from_path(
+            path=converted.get_compiled_model_path(),compute_units=ct.ComputeUnit.CPU_AND_NE)
+        preferred = Counter()
+        supported = Counter()
+        for op in plan.model_structure.program.functions["main"].block.operations:
+            usage = plan.get_compute_device_usage_for_mlprogram_operation(op)
+            if usage is None:
+                preferred["unknown"] += 1
+                continue
+            preferred[type(usage.preferred_compute_device).__name__] += 1
+            for d in usage.supported_compute_devices:
+                supported[type(d).__name__] += 1
+        result.update(status="estimated_plan",preferred_operation_counts=dict(preferred),
+                      supported_operation_counts=dict(supported))
+    except Exception as e:
+        result.update(status="unavailable",error=f"{type(e).__name__}: {e}")
+    return result
+
+def compare_synthetic_outputs(model,processor,converted,grid_shape,mx):
+    """Closed, synthetic-only A/B experiment; aggregate errors, not trajectory data."""
+    from replay import sampler_options,result_xyz
+    sample = synthetic_input()
+    report = []
+    for pattern in range(2):
+        offline_guard()
+        if pattern:
+            sample["image_frames"] = np.ascontiguousarray(255-sample["image_frames"])
+        outputs = {}
+        for backend in ("mlx","coreml"):
+            offline_guard()
+            model.clear_vision_cache()
+            model.clear_cot_history()
+            start = time.perf_counter()
+            data = model.prepare_driving_inputs(sample,processor,nav_text="",use_vision_cache=False)
+            td = data["tokenized_data"]
+            grids = np.asarray(td["image_grid_thw"],dtype=np.int64)
+            pixels = np.asarray(td["pixel_values"],dtype=np.float32)
+            if grids.shape != (10,3) or any(tuple(g)!=grid_shape for g in grids):
+                raise ValueError("Unsupported synthetic grid; no fallback")
+            n = int(np.prod(grid_shape))
+            if len(pixels)!=len(grids)*n:
+                raise ValueError("Unexpected patch count")
+            if backend=="mlx":
+                features = model.encode_vision(mx.array(pixels),mx.array(grids))
+            else:
+                vals = [converted.predict({"patches":np.ascontiguousarray(pixels[i*n:(i+1)*n])})["features"] for i in range(len(grids))]
+                values = np.concatenate(vals,axis=0)
+                expected=(len(grids)*n//(model.config.vision_config.spatial_merge_size**2),model.config.text_config.hidden_size)
+                if values.shape!=expected or not np.isfinite(values).all():
+                    raise ValueError("Invalid Core ML feature shape or values")
+                features=mx.array(values).astype(model.vision_tower.post_layernorm.weight.dtype)
+            mx.eval(features)
+            mx.synchronize()
+            vision_end = time.perf_counter()
+            td["cached_image_features"] = features
+            pred,rot,_,extra = model.sample_trajectories(data,tokenizer=processor.tokenizer,
+                num_traj_sets=1,num_traj_samples=1,prefill_step_size=512,**sampler_options(True))
+            mx.synchronize()
+            xyz=result_xyz(pred)
+            if not np.isfinite(np.asarray(rot)).all(): raise ValueError("Invalid rotation output")
+            end=time.perf_counter()
+            outputs[backend]=(np.asarray(xyz).copy(),np.asarray(rot).copy(),np.asarray(extra.get("generated_ids")).copy(),
+                {"vision_and_preparation_ms":(vision_end-start)*1000,"remaining_ms":(end-vision_end)*1000,"total_ms":(end-start)*1000})
+        ref,candidate=outputs["mlx"],outputs["coreml"]
+        report.append(dict(pattern=pattern,mlx=ref[3],coreml=candidate[3],
+            synthetic_position_error=error_metrics(ref[0],candidate[0]),
+            synthetic_rotation_error=error_metrics(ref[1],candidate[1]),
+            generated_ids_equal=bool(np.array_equal(ref[2],candidate[2]))))
+    return report
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--output",type=Path,required=True)
     p.add_argument("--offline-bench",action="store_true",required=True)
+    p.add_argument("--compare-synthetic-outputs",action="store_true")
     a = p.parse_args()
     offline_guard()
     import mlx.core as mx
@@ -176,6 +252,10 @@ def main():
             row.update(status="feature_probe_passed",coreml_compute_units="CPU_AND_NE",
                 coreml_ms_median=float(np.median(times)),coreml_fp16_vs_mlx=errors)
             row["feature_speedup"]=row["mlx_ms_median"]/max(row["coreml_ms_median"],1e-9)
+            if a.compare_synthetic_outputs:
+                row["compute_plan"]=compute_plan_summary(converted,ct)
+                row["synthetic_output_comparison"]=compare_synthetic_outputs(model,processor,converted,shape,mx)
+                row["synthetic_output_comparison_completed"]=True
         except Exception as e:
             row.update(status="failed",error=f"{type(e).__name__}: {e}")
             print(row["error"],flush=True)

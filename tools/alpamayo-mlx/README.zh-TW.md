@@ -76,3 +76,7 @@ Tony lat2v 使用不同微調 checkpoint 和 AMD 專用 FP8/INT4 cache；不能�
 ## Core ML 視覺特徵離線可行性探測
 
 `bash tools/alpamayo-mlx/Run-Alpamayo-Offline.command --coreml-vision-probe`。停車、拔除 C4、退出 JetLink/HUD。安裝 PyTorch 2.7.0/Core ML Tools 9.0 至既有研究 venv，從固定 Lat2V 原始權重重建固定單張 patch grid 的 SigLIP2 視覺塔與 projector。只用非道路合成色彩圖樣，測量 MLX 與 Core ML FP16 的單張特徵延遲及 RMSE/relative L2/cosine；CPU_AND_NE 允許 CPU fallback，不證明 ANE 實際執行。報告 `coreml/coreml-vision-summary.json` 及 `coreml.log`。轉換和實機尚未驗證，可能因算子、記憶體或數值精度失敗。沒有保存可部署模型、沒有把 Core ML 特徵接入下游軌跡推論或 JetLink，無實車用途。
+
+## Core ML / MLX 合成輸出 A/B
+
+`bash tools/alpamayo-mlx/Run-Alpamayo-Offline.command --coreml-output-ab`。停車、拔除 C4、退出 JetLink/HUD。原始 BF16 權重、相同取樣策略、兩組非道路圖樣，逐次比較 MLX 與暫時 Core ML FP16 特徵對離線輸出的聚合誤差及耗時，不保存軌跡、權重或可部署模型。Core ML Compute Plan 記錄預計裝置及可用裝置，並非實際 ANE 執行追蹤。任何不支援的 grid 直接失敗，不回退。報告 coreml/coreml-vision-summary.json 和 coreml-ab.log。未驗證實車精度、未做即時整合。
