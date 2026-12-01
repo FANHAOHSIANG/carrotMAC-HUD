@@ -84,3 +84,7 @@ Tony lat2v 使用不同微調 checkpoint 和 AMD 專用 FP8/INT4 cache；不能�
 ## 合成影像快取與獨立硬體負載重疊測試
 
 `bash tools/alpamayo-mlx/Run-Alpamayo-Offline.command --coreml-overlap-probe`：停車、拔除 C4、退出 JetLink/HUD。四組固定十張非道路合成圖樣，每輪移動舊影像並加入兩張變化影像，以 patch 內容雜湊及 grid 作為快取鍵，比較命中數、特徵誤差及耗時。另比較 Core ML 兩張圖樣與 MLX 已備妥特徵的獨立合成推論工作負載，依序與重疊各三輪；不代表即時管線吞吐，也不證明實際 ANE 執行。無車輛介面、不保存模型或軌跡。提供 coreml-overlap.log 或 coreml/coreml-vision-summary.json。未在 M4 實測。
+
+## 語言模型獨立算子診斷
+
+`bash tools/alpamayo-mlx/Run-Alpamayo-Offline.command --language-operator-probe`：停車、拔除 C4、退出 HUD/JetLink。僅以隨機張量測量第一層 RMSNorm、無 KV cache 的 causal attention、MLP、完整單層耗時（128/512/1024 tokens），另用獨立陣列運算估計有效讀寫吞吐。嘗試將獨立 MLP 轉為 Core ML FP16，比較特徵誤差及 CPU_AND_NE 耗時。這不是完整 Prefill 量測，不能外推即時駕駛效能；不改動原模型、不保存模型、無軌跡推論、無即時介面。報告 language/language-probe-summary.json 或 language-probe.log。尚未在 M4 實測。
