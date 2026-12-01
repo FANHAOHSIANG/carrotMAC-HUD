@@ -9,7 +9,7 @@ import statistics
 import sys
 import time
 from pathlib import Path
-from vision_study import publish, write_json, read_json, sha_file, wait_for
+from vision_study import publish, write_json, read_json, sha_file
 
 SCOPE="lat2v_isolated_pooled_language_research_v1"
 PIN="34c8c070b1557c8df79ebf3688ed0ff840f339a0"
@@ -27,7 +27,7 @@ def teacher(w):
     import numpy as np
     import mlx.core as mx
     from mlx_vlm import load
-    from huggingface_hub import snapshot_download
+    from inventory import resolve, inventory
     sys.path.insert(0,str(ROOT.parent/"alpamayo-mlx"))
     from replay import offline_guard
     offline_guard()
@@ -38,8 +38,16 @@ def teacher(w):
             raise ValueError("Existing teacher data mismatch")
         print("Teacher features already available",flush=True)
         return
-    weights=Path(snapshot_download("karelnagel/alpamayo2-edge-lat2v",revision=PIN,local_files_only=True))
+    # The original offline runner downloaded only model-related files, not the
+    # entire HF repository. Reuse its pinned local directory without requiring
+    # README/LICENSE or calling snapshot_download on an intentionally partial cache.
+    weights=resolve(None)
     if weights.name!=PIN:raise ValueError("Checkpoint revision mismatch")
+    info=inventory(weights)
+    if (not info["index_checked"] or info["total_tensor_bytes"]!=5302326756
+        or set(info["shards"])!={"00000.safetensors","00001.safetensors"}):
+        raise ValueError("Local teacher checkpoint inventory mismatch")
+    print("Pinned local teacher weights verified against index; loading...",flush=True)
     cfg=read_json(weights/"config.json")
     if cfg.get("model_type")!="alpamayo2_edge" or cfg.get("quantization"):
         raise ValueError("Unexpected model")
@@ -196,6 +204,24 @@ def mac_verify(w):
     print(json.dumps(result,indent=2),flush=True)
 
 
+def wait_for_current(path,minutes,failed,started):
+    """Ignore failure markers left by an earlier invocation, not new failures."""
+    deadline=time.monotonic()+minutes*60
+    print("Waiting for",path,flush=True)
+    while True:
+        if path.is_file():return read_json(path)
+        try:
+            fresh=failed.stat().st_mtime>=started
+        except FileNotFoundError:
+            fresh=False
+        if fresh:
+            try: detail=read_json(failed)
+            except FileNotFoundError: continue
+            raise RuntimeError("Other host stopped: "+str(detail))
+        if time.monotonic()>=deadline:raise TimeoutError(str(path))
+        time.sleep(5)
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--share",type=Path,required=True)
@@ -204,15 +230,16 @@ def main():
     a=p.parse_args()
     if not a.share.is_dir() or not 1<=a.wait_minutes<=1440:p.error("Invalid share or timeout")
     w=a.share/SCOPE;w.mkdir(exist_ok=True)
+    started=time.time()
     failure=w/(a.role+"-failed.json")
     if failure.exists():failure.unlink()
     try:
         if a.role=="mac":
             teacher(w)
-            wait_for(w/"student-ready.json",a.wait_minutes,w/"windows-failed.json")
+            wait_for_current(w/"student-ready.json",a.wait_minutes,w/"windows-failed.json",started)
             mac_verify(w)
         else:
-            wait_for(w/"teacher-ready.json",a.wait_minutes,w/"mac-failed.json")
+            wait_for_current(w/"teacher-ready.json",a.wait_minutes,w/"mac-failed.json",started)
             train(w)
     except Exception as e:
         write_json(failure,dict(scope=SCOPE,error=f"{type(e).__name__}: {e}"))
