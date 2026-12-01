@@ -1,0 +1,59 @@
+{
+  "profiled_timing": true,
+  "actual_provider_events": {
+    "road": {
+      "CoreMLExecutionProvider": 3810,
+      "CPUExecutionProvider": 1905
+    },
+    "wide": {
+      "CoreMLExecutionProvider": 3810,
+      "CPUExecutionProvider": 1905
+    }
+  },
+  "mode": "same_static_image_synthetic_pair",
+  "hardware": "macOS-27.0.1-arm64-arm-64bit",
+  "machine": "arm64",
+  "ort": "1.19.2",
+  "model_sha256": {
+    "yolox_s.onnx": "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063",
+    "yolox_nano.onnx": "c789161ed43c8269fcd4e67c67eeeb4e80c622da2eb296a20bc6007bd18a0b7d"
+  },
+  "decoded": false,
+  "pair_count": 1,
+  "checks": [
+    {
+      "road": {
+        "image_sha256": "5a9522051c3cec2bbd2f6323fccba32e8fbf3ddcc2b3e2fd46b04c720bc6f866",
+        "cpu": 3,
+        "coreml": 3,
+        "matched": 3,
+        "min_matched_iou": 0.9966294476092639,
+        "agreement": true,
+        "nonempty": true
+      },
+      "wide": {
+        "image_sha256": "5a9522051c3cec2bbd2f6323fccba32e8fbf3ddcc2b3e2fd46b04c720bc6f866",
+        "cpu": 2,
+        "coreml": 2,
+        "matched": 2,
+        "min_matched_iou": 0.996331539123992,
+        "agreement": true,
+        "nonempty": true
+      }
+    }
+  ],
+  "timed_pairs": 1901,
+  "mean_ms": 31.564757052603888,
+  "p95_ms": 32.9484579999999,
+  "pairs_per_second": 31.680902797175385,
+  "not_validated": [
+    "cross_camera_dedup",
+    "metric_depth",
+    "occupancy",
+    "world_motion",
+    "Jetlink_concurrent_load",
+    "actual_EP_device_assignment",
+    "live_HUD",
+    "detection_ground_truth"
+  ]
+}
