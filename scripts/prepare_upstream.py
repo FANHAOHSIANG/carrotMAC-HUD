@@ -24,7 +24,12 @@ def overlay_patches(root, protocol, product_version="0.8.10"):
     if protocol == 3:
         directory = root / 'overlays/protocol3'
         version = tuple(int(part) for part in product_version.split('.'))
-        hud = 'jetlink-mac-hud-api4.patch' if version >= (0, 9, 0) else 'jetlink-mac-hud.patch'
+        if version >= (0, 10, 4):
+            hud = 'jetlink-mac-hud-api4-frame-parts.patch'
+        elif version >= (0, 9, 0):
+            hud = 'jetlink-mac-hud-api4.patch'
+        else:
+            hud = 'jetlink-mac-hud.patch'
         return (directory / hud, directory / 'jetlink-autostart.patch', directory / 'jetlink-nav-inputs.patch')
     if protocol == 2:
         return (root / 'v1/jetlink-mac-hud.patch', root / 'AppAutostart/jetlink-autostart.patch')
