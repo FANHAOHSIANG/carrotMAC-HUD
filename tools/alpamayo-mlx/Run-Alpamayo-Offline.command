@@ -3,6 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 if [[ "$(uname -s)" != Darwin || "$(uname -m)" != arm64 ]]; then echo "需要 Apple Silicon Mac"; exit 1; fi
 if pgrep -ix Jetlink >/dev/null || pgrep -ix CarrotMacHUD >/dev/null; then echo "請先退出 Jetlink/HUD"; exit 1; fi
+echo "Lat2V BF16 相容性候選測試（不替換駕駛模型）。"
 echo "僅離線研究。請停車、拔除 C4 USB，並退出 Jetlink/HUD。"
 read -r -p "已確認？輸入 OFFLINE 繼續: " confirm
 [[ "$confirm" == OFFLINE ]] || exit 1
@@ -34,6 +35,6 @@ if [[ ! -f "$tony/opendbc_repo/opendbc/car/car.capnp" ]]; then
 fi
 run="$(mktemp -d "$base/run.XXXXXX")"
 "$py" tools/alpamayo-mlx/export_segment.py --segment "$segment" --tony-root "$tony" --output "$run/samples"
-"$py" tools/alpamayo-mlx/replay.py --offline-bench --samples "$run/samples" --output "$run/results"
+"$py" tools/alpamayo-mlx/replay.py --offline-bench --samples "$run/samples" --output "$run/results" --lat2v
 echo "完成離線研究：$run/results"
 open "$run/results"

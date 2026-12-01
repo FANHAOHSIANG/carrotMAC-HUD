@@ -11,6 +11,13 @@ import time
 import numpy as np
 
 MODEL = "Safman/Alpamayo2-Edge-MLX-q4"
+LAT2V_MODEL = "karelnagel/alpamayo2-edge-lat2v"
+LAT2V_REV = "34c8c070b1557c8df79ebf3688ed0ff840f339a0"
+
+def sampler_options(lat2v):
+    if lat2v:
+        return dict(reasoning_mode="adaptive", temperature=0.0, diffusion_steps=2, diffusion_temperature=0.0, seed=42)
+    return dict(reasoning_mode="adaptive", temperature=.6, diffusion_steps=10, seed=42)
 MLX_REV = "43893667449fd5cdc621a8c8da3624ce014f202f"
 TONY_REV = "980a186d4b63d6f0a62ab2b487dbdfe3f2939127"
 OFFSETS_US = np.array([-2000000, -1000000, -500000, -100000, 0])
@@ -87,6 +94,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--samples", type=Path, required=True)
     p.add_argument("--output", type=Path, required=True)
+    p.add_argument("--lat2v", action="store_true", help="Try original merged Lat2V BF16 checkpoint using strict MLX loading")
     p.add_argument("--revision", help="Hugging Face exact commit; first run resolves and records current SHA")
     p.add_argument("--max-samples", type=int, default=6)
     p.add_argument("--offline-bench", action="store_true", required=True)
@@ -101,13 +109,24 @@ def main():
     import mlx.core as mx
     if not mx.metal.is_available(): raise RuntimeError("Metal unavailable")
     mx.set_default_device(mx.gpu)
-    revision = a.revision or HfApi().model_info(MODEL).sha
+    model_id = LAT2V_MODEL if a.lat2v else MODEL
+    revision = a.revision or (LAT2V_REV if a.lat2v else HfApi().model_info(model_id).sha)
+    if a.lat2v and revision != LAT2V_REV:
+        raise ValueError("Lat2V revision must match the audited candidate pin")
     if not re.fullmatch(r"[0-9a-f]{40}", revision): raise ValueError("Expected exact weight revision")
-    weights = snapshot_download(MODEL, revision=revision, allow_patterns=["*.json","*.safetensors","*.jinja","*.txt","*.model"])
+    patterns = ["*.json","*.safetensors","*.jinja","*.txt","*.model","*.tiktoken"]
+    weights = snapshot_download(model_id, revision=revision, allow_patterns=patterns, ignore_patterns=["openpilot/**"])
+    if a.lat2v:
+        checkpoint = Path(weights)
+        if {p.name for p in checkpoint.glob("*.safetensors")} != {"00000.safetensors", "00001.safetensors"}:
+            raise RuntimeError("Expected original two Lat2V BF16 shards; no fallback")
+        config = json.loads((checkpoint/"config.json").read_text())
+        if config.get("model_type") != "alpamayo2_edge" or config.get("quantization"):
+            raise RuntimeError("Unexpected Lat2V model configuration; conversion must be reviewed")
     offline_guard()
     a.output.mkdir(parents=True, exist_ok=False)
     t = time.perf_counter()
-    model, processor = load(weights)
+    model, processor = load(weights, strict=True, trust_remote_code=False)
     mx.synchronize()
     load_ms = (time.perf_counter()-t)*1000
     if not hasattr(model,"prepare_driving_inputs") or not hasattr(model,"sample_trajectories"):
@@ -122,20 +141,21 @@ def main():
             # No pruning, nominal fast path, or altered diffusion in baseline.
             inputs = model.prepare_driving_inputs(sample,processor,nav_text=nav,use_vision_cache=True)
             pred, rotations, _, extra = model.sample_trajectories(inputs,tokenizer=processor.tokenizer,
-                num_traj_sets=1,num_traj_samples=1,reasoning_mode="adaptive",temperature=.6,
-                diffusion_steps=10,seed=42)
+                num_traj_sets=1,num_traj_samples=1, **sampler_options(a.lat2v))
             mx.synchronize()
             xyz = result_xyz(pred)
             elapsed = (time.perf_counter()-start)*1000
-            record = dict(sample=path.name,query_us=query,model=MODEL,revision=revision,mlx_source=MLX_REV,
-                source_revision=TONY_REV,mode="offline_public_q4_baseline",navigation=nav,
+            record = dict(sample=path.name,query_us=query,model=model_id,revision=revision,mlx_source=MLX_REV,
+                source_revision=TONY_REV,mode="offline_lat2v_bf16_candidate" if a.lat2v else "offline_public_q4_baseline",navigation=nav,
+                sampler=sampler_options(a.lat2v),
                 trajectory_xyz=xyz.tolist(),reasoning=str(extra["cot"][0,0,0]),
                 inference_ms=round(elapsed,2),peak_metal_bytes=mx.get_peak_memory(),
                 measured_reference=score(xyz,ground))
             f.write(json.dumps(record,ensure_ascii=False,allow_nan=False)+"\n"); f.flush()
             metrics.append(elapsed)
             print(path.name, round(elapsed,2),"ms",flush=True)
-    summary = dict(model=MODEL,revision=revision,mlx_source=MLX_REV,samples=len(metrics),
+    summary = dict(model=model_id,revision=revision,mlx_source=MLX_REV,samples=len(metrics),
+        sampler=sampler_options(a.lat2v),strict_load=True,
         load_ms=round(load_ms,2),p50_ms=float(np.percentile(metrics,50)),p95_ms=float(np.percentile(metrics,95)),
         sequential_hz=1000/float(np.mean(metrics)),device=platform.machine(),offline_only=True)
     (a.output/"summary.json").write_text(json.dumps(summary,indent=2)+"\n")
