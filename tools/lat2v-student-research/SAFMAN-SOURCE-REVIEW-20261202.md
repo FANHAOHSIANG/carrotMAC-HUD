@@ -1,0 +1,9 @@
+# Safman Apple Silicon port — source review, 2026-12-02
+
+Scope: documentation and source comparison only; no model download, local execution, optimization, vehicle integration, or driving qualification.
+
+The Safman Q4 model card identifies the base as nvidia/Alpamayo2-Edge, not the separately fine-tuned Lat2V checkpoint. It reports a 2.20 GB checkpoint and 3.25 GB peak Metal memory. Source: https://huggingface.co/Safman/Alpamayo2-Edge-MLX-q4 .
+
+The current SMJD11/mlx-vla main SHA observed during review is 43893667449fd5cdc621a8c8da3624ce014f202f, exactly the implementation pinned in our existing RESEARCH-CLOSEOUT-20261202.md. The public documentation at https://github.com/SMJD11/mlx-vla/blob/43893667449fd5cdc621a8c8da3624ce014f202f/mlx_vlm/models/alpamayo2_edge/README.md reports M3 Pro 18 GB results on five Full-HD PhysicalAI-AV clips. BF16 2577 ms, standard Q4 2268 ms, accelerated mixed precision 534 ms, accelerated Q4 578 ms (p50). Reported brake recall is 100% for the first two and 91% for the latter two. These are upstream self-reported figures, not reproduced measurements, and the small evaluation suite cannot establish safety. No assumption of equivalent hardware, model weights, input data, or runtime behavior on the user's M4.
+
+Decision: do not repeat the existing Lat2V quantization and Core ML studies solely because Safman offers pre-converted weights; the engine is already known and the checkpoints differ. Do not use the faster configurations for vehicle control. Keep existing research and production code untouched. A separate non-driving static compatibility study could verify loading a pinned public checkpoint if that is independently useful, but would not establish actual driving capability or validate a replacement model. No additional local execution is required for this source review.
