@@ -9,9 +9,13 @@ read -r -p "已確認？輸入 OFFLINE 繼續: " confirm
 [[ "$confirm" == OFFLINE ]] || exit 1
 segment=""
 mode=--load-only
-if [[ $# -gt 1 ]]; then echo "Usage: $0 [--load-only|segment]"; exit 2; fi
+if [[ $# -gt 1 ]]; then echo "Usage: $0 [--load-only|--synthetic-smoke|--benchmark-precision|segment]"; exit 2; fi
 if [[ $# -gt 0 ]]; then segment="$1"; fi
-if [[ "$segment" == --synthetic-smoke ]]; then
+if [[ "$segment" == --benchmark-precision ]]; then
+  mode=--benchmark-precision
+  segment=""
+  echo "BF16 / Q8 / Q4 非道路離線比較（不儲存量化模型）"
+elif [[ "$segment" == --synthetic-smoke ]]; then
   mode=--synthetic-smoke
   segment=""
   echo "離線合成色彩圖樣推論測試（不是道路影像）"
@@ -34,6 +38,20 @@ py="$venv/bin/python"
 "$py" -m pip install 'git+https://github.com/SMJD11/mlx-vla.git@43893667449fd5cdc621a8c8da3624ce014f202f'
 "$py" -m unittest discover -s tools/alpamayo-mlx -p 'test_*.py' -v
 run="$(mktemp -d "$base/run.XXXXXX")"
+if [[ "$mode" == --benchmark-precision ]]; then
+  for precision in bf16 q8 q4; do
+    echo "=== $precision ==="
+    if "$py" tools/alpamayo-mlx/replay.py --offline-bench --synthetic-smoke --lat2v --precision "$precision" --smoke-runs 4 --output "$run/$precision" 2>&1 | tee "$run/$precision.log"; then
+      echo "$precision passed"
+    else
+      echo "$precision failed; see $run/$precision.log"
+      touch "$run/$precision.failed"
+    fi
+  done
+  "$py" tools/alpamayo-mlx/summarize_precision.py "$run"
+  open "$run"
+  exit 0
+fi
 if [[ -z "$segment" ]]; then
   "$py" tools/alpamayo-mlx/replay.py --offline-bench "$mode" --output "$run/results" --lat2v
   echo "離線相容性檢查完成（未驗證實車）：$run/results"

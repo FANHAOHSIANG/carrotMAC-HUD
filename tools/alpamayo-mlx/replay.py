@@ -104,11 +104,37 @@ def synthetic_input():
                 ego_history_xyz=np.zeros((1,1,20,3),dtype=np.float32),
                 ego_history_rot=np.broadcast_to(np.eye(3,dtype=np.float32),(1,1,20,3,3)).copy())
 
+def quantize_for_synthetic_benchmark(model, bits, mx):
+    """Ephemeral quantization for disconnected non-road benchmarks only."""
+    import mlx.nn as nn
+    if bits not in (4, 8):
+        raise ValueError("Expected Q4 or Q8")
+    predicate = getattr(model, "quant_predicate", None)
+    if not callable(predicate):
+        raise RuntimeError("Missing architecture quantization predicate")
+    excluded = ("vision_tower", "projector", "expert.action_in_proj", "expert.action_out_proj")
+    def eligible(path, module):
+        return (not path.startswith(excluded)
+                and isinstance(module, (nn.Linear, nn.Embedding))
+                and hasattr(module, "to_quantized")
+                and module.weight.shape[-1] % 64 == 0
+                and predicate(path, module))
+    nn.quantize(model, group_size=64, bits=bits, mode="affine", class_predicate=eligible)
+    mx.eval(model.parameters())
+    mx.synchronize()
+    layers = [(p,m) for p,m in model.named_modules()
+              if isinstance(m,(nn.QuantizedLinear,nn.QuantizedEmbedding))]
+    if not layers or any(p.startswith(excluded) or m.bits != bits for p,m in layers):
+        raise RuntimeError("Unexpected quantization coverage")
+    return len(layers)
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--samples", type=Path)
     p.add_argument("--load-only", action="store_true", help="Strictly load and evaluate weights, without any camera or trajectory input")
     p.add_argument("--synthetic-smoke", action="store_true", help="Offline non-road tensor/API check; no trajectory values exported")
+    p.add_argument("--precision", choices=["bf16","q8","q4"], default="bf16")
+    p.add_argument("--smoke-runs", type=int, choices=range(2,7), default=2)
     p.add_argument("--output", type=Path, required=True)
     p.add_argument("--lat2v", action="store_true", help="Try original merged Lat2V BF16 checkpoint using strict MLX loading")
     p.add_argument("--revision", help="Hugging Face exact commit; first run resolves and records current SHA")
@@ -121,6 +147,8 @@ def main():
         p.error("Choose exactly one of --load-only, --synthetic-smoke or --samples")
     if a.synthetic_smoke and not a.lat2v:
         p.error("--synthetic-smoke requires --lat2v")
+    if a.precision != "bf16" and not a.synthetic_smoke:
+        p.error("Quantized variants are restricted to disconnected synthetic tests")
     paths = sorted(a.samples.glob("*.npz"))[:a.max_samples] if a.samples is not None else []
     if a.samples is not None and not paths: p.error("No exported NPZ samples")
     for path in paths: read_sample(path)
@@ -164,24 +192,44 @@ def main():
     if a.synthetic_smoke:
         offline_guard()
         mx.reset_peak_memory()
-        timings = []
-        for i in range(2):
+        quant_ms = 0.0
+        quantized_layers = 0
+        if a.precision != "bf16":
             start = time.perf_counter()
-            inputs = model.prepare_driving_inputs(synthetic_input(),processor,nav_text="",use_vision_cache=False)
+            quantized_layers = quantize_for_synthetic_benchmark(model,int(a.precision[1:]),mx)
+            quant_ms = round((time.perf_counter()-start)*1000,2)
+        conversion_peak = int(mx.get_peak_memory())
+        mx.clear_cache()
+        mx.reset_peak_memory()
+        timings, preparation_ms, sampling_ms = [], [], []
+        for i in range(a.smoke_runs):
+            offline_guard()
+            sample = synthetic_input()
+            start = time.perf_counter()
+            inputs = model.prepare_driving_inputs(sample,processor,nav_text="",use_vision_cache=False)
+            mx.synchronize()
+            prepared = time.perf_counter()
             pred, rotations, _, extra = model.sample_trajectories(inputs,tokenizer=processor.tokenizer,
                 num_traj_sets=1,num_traj_samples=1, **sampler_options(True))
             mx.synchronize()
             result_xyz(pred)
             if not np.isfinite(np.asarray(rotations)).all():
                 raise ValueError("Nonfinite rotations")
-            timings.append(round((time.perf_counter()-start)*1000,2))
+            end = time.perf_counter()
+            preparation_ms.append(round((prepared-start)*1000,2))
+            sampling_ms.append(round((end-prepared)*1000,2))
+            timings.append(round((end-start)*1000,2))
             print("Synthetic tensor check",i+1,timings[-1],"ms",flush=True)
         summary = dict(model=model_id,revision=revision,mlx_source=MLX_REV,
             status="synthetic_smoke_passed", strict_load=True, offline_only=True,
             synthetic_nonroad_input=True, inference_tested=True, real_driving_samples=0,
             driving_accuracy_tested=False, control_validated=False,
             output_shape=[1,1,1,64,3], load_ms=round(load_ms,2),
-            inference_ms=timings, peak_metal_bytes=int(mx.get_peak_memory()),device=platform.machine())
+            precision=a.precision, quantized_layers=quantized_layers, quantization_ms=quant_ms,
+            conversion_peak_metal_bytes=conversion_peak, vision_cache=False,
+            inference_ms=timings, preparation_ms=preparation_ms, sampling_ms=sampling_ms,
+            warm_p50_ms=float(np.median(timings[1:])), warm_p95_ms=float(np.percentile(timings[1:],95)),
+            peak_metal_bytes=int(mx.get_peak_memory()),device=platform.machine())
         (a.output/"summary.json").write_text(json.dumps(summary,indent=2)+"\n")
         print(json.dumps(summary,indent=2),flush=True)
         return
