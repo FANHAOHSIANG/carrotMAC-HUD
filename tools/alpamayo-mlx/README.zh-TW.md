@@ -72,3 +72,7 @@ Tony lat2v 使用不同微調 checkpoint 和 AMD 專用 FP8/INT4 cache；不能�
 ## Prefill 分段比較（非道路離線）
 
 `bash tools/alpamayo-mlx/Run-Alpamayo-Offline.command --benchmark-prefill`。比較 BF16 256/512/1024/2048 分段，保持原始取樣策略、影像尺寸、模型權重，不做 token 剪枝。每組獨立程序、一次冷啟動兩次完全相同合成影像快取命中。報告 `prefill-summary.json`，只記錄耗時、記憶體、生成 token 數及輸出雜湊。雜湊相同只證明此次合成輸出的位元一致，雜湊不同不代表道路精度差；不得據此部署。Core ML ANE 尚未移植：固定 mlx-vla 來源提供 external vision encoder hook，但未找到對應完整轉換工具或同一 Lat2V 的 ANE 權重。停車、拔除 C4、退出 JetLink/HUD。
+
+## Core ML 視覺特徵離線可行性探測
+
+`bash tools/alpamayo-mlx/Run-Alpamayo-Offline.command --coreml-vision-probe`。停車、拔除 C4、退出 JetLink/HUD。安裝 PyTorch 2.7.0/Core ML Tools 9.0 至既有研究 venv，從固定 Lat2V 原始權重重建固定單張 patch grid 的 SigLIP2 視覺塔與 projector。只用非道路合成色彩圖樣，測量 MLX 與 Core ML FP16 的單張特徵延遲及 RMSE/relative L2/cosine；CPU_AND_NE 允許 CPU fallback，不證明 ANE 實際執行。報告 `coreml/coreml-vision-summary.json` 及 `coreml.log`。轉換和實機尚未驗證，可能因算子、記憶體或數值精度失敗。沒有保存可部署模型、沒有把 Core ML 特徵接入下游軌跡推論或 JetLink，無實車用途。

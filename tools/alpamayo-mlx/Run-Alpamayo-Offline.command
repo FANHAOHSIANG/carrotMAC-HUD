@@ -11,7 +11,11 @@ segment=""
 mode=--load-only
 if [[ $# -gt 1 ]]; then echo "Usage: $0 [--load-only|--synthetic-smoke|--benchmark-precision|--profile-lat2v|--benchmark-prefill|segment]"; exit 2; fi
 if [[ $# -gt 0 ]]; then segment="$1"; fi
-if [[ "$segment" == --benchmark-prefill ]]; then
+if [[ "$segment" == --coreml-vision-probe ]]; then
+  mode=--coreml-vision-probe
+  segment=""
+  echo "Core ML 視覺特徵離線轉換與效能檢查（不輸出軌跡）"
+elif [[ "$segment" == --benchmark-prefill ]]; then
   mode=--benchmark-prefill
   segment=""
   echo "BF16 Prefill 分段比較：離線相同合成圖樣，完全快取命中探測"
@@ -46,6 +50,16 @@ py="$venv/bin/python"
 "$py" -m pip install 'git+https://github.com/SMJD11/mlx-vla.git@43893667449fd5cdc621a8c8da3624ce014f202f'
 "$py" -m unittest discover -s tools/alpamayo-mlx -p 'test_*.py' -v
 run="$(mktemp -d "$base/run.XXXXXX")"
+if [[ "$mode" == --coreml-vision-probe ]]; then
+  "$py" -m pip install "torch==2.7.0" "coremltools==9.0"
+  if "$py" tools/alpamayo-mlx/coreml_vision_probe.py --offline-bench --output "$run/coreml" 2>&1 | tee "$run/coreml.log"; then
+    open "$run"
+    exit 0
+  else
+    open "$run"
+    exit 1
+  fi
+fi
 if [[ "$mode" == --benchmark-prefill ]]; then
   for step in 512 256 1024 2048; do
     if "$py" tools/alpamayo-mlx/replay.py --offline-bench --synthetic-smoke --lat2v --profile-stages --repeat-cache-probe --smoke-runs 3 --prefill-step-size "$step" --output "$run/prefill-$step" 2>&1 | tee "$run/prefill-$step.log"; then
