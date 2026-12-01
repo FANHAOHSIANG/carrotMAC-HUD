@@ -1,4 +1,5 @@
 .venv/
 results/
 vision-results/
+one-shot-results/
 __pycache__/
