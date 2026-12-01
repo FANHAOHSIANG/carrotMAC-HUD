@@ -119,6 +119,10 @@ ICON_HOOKS = (
 """),
 )
 HOOKS = (
+    ('        self._theme = current_cluster_theme(self.theme_mode)\n        return self._theme\n',
+     '        from hud_style import HUD_THEME, apply_palette\n'
+     '        self._theme = apply_palette(current_cluster_theme(self.theme_mode), current_cluster_theme("dark"), HUD_THEME)\n'
+     '        return self._theme\n'),
     (LOOP, MODEL_LOOP),
     ("LEAD_ONE_DISTANCE_FONT_SIZE = 24\n", "LEAD_ONE_DISTANCE_FONT_SIZE = 28\n"),
     ("LEAD_ONE_SPEED_FONT_SIZE = 22\n", "LEAD_ONE_SPEED_FONT_SIZE = 26\n"),

@@ -1,0 +1,2 @@
+# 現行 HUD 外觀測試（2026-12-02）
+基底 main 741f620128468249b0a125e99c787514a5802a04。這一階段先將現行 renderer 的背景、道路底色、資訊面板及儀表底色加入六個暗色配色，並保留「現行」預設。使用 Configure-HUD.command 選擇配色；依現有設定機制於 HUD helper 下次啟動生效。尚未實機驗證，不應在行車中安裝。所有資料、語意色彩、告警、車模、行車路徑及導航元件沿用既有功能；不加入未接通的車道編號或 3D 佔用顯示，不修改 C4 或 JetLink 控制。現階段只是配色，不是概念圖中的完整六套版面重繪。原有 DEBUG_SYSTEM 監控和模式 7 導航地圖元件可沿用；自動切換尚未實作，需要獨立確認導航有效性與面板切換驗收。正式 main 未修改。離線測試：cd MacVision && python3 -m unittest -v test_hud_palette.py。實際 renderer 截圖可使用既有 scripts/render_hud_gallery.py 及隔離環境；不可用合成畫面宣稱實車功能完成。
