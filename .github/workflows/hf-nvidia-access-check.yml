@@ -1,0 +1,32 @@
+name: NVIDIA dataset access smoke test
+on:
+  push:
+    branches: [test/tony-external-hud-20261130]
+    paths: [.github/workflows/hf-nvidia-access-check.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check gated dataset access without exposing credentials
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python - <<'PY'
+          import os, urllib.request, urllib.error
+          token = os.environ.get("HF_TOKEN")
+          if not token:
+              raise SystemExit("HF_TOKEN missing")
+          base = "https://huggingface.co"
+          for path in ["/api/whoami-v2", "/api/datasets/nvidia/PhysicalAI-Autonomous-Vehicles/refs", "/datasets/nvidia/PhysicalAI-Autonomous-Vehicles/resolve/main/features.csv"]:
+              req = urllib.request.Request(base + path, headers={"Authorization": "Bearer " + token})
+              try:
+                  with urllib.request.urlopen(req, timeout=30) as r:
+                      data = r.read(1048576)
+                      print(path, r.status, "bytes", len(data))
+              except urllib.error.HTTPError as e:
+                  raise SystemExit(f"{path}: HTTP {e.code}") from None
+          PY
