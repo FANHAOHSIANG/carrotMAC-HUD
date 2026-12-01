@@ -24,7 +24,9 @@ class ProtocolTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         for version, name in [('0.8.10', 'jetlink-mac-hud.patch'),
                               ('0.8.12', 'jetlink-mac-hud.patch'),
-                              ('0.9.0', 'jetlink-mac-hud-api4.patch')]:
+                              ('0.9.0', 'jetlink-mac-hud-api4.patch'),
+                              ('0.10.2', 'jetlink-mac-hud-api4.patch'),
+                              ('0.10.4', 'jetlink-mac-hud-api4-frame-parts.patch')]:
             patches = prepare.overlay_patches(root, 3, version)
             self.assertEqual(patches[0].name, name)
             self.assertTrue(all(patch.is_file() for patch in patches))
