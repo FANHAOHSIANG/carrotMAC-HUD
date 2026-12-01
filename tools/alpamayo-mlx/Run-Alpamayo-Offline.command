@@ -17,7 +17,11 @@ if [[ "${1:-}" == --final-audit ]]; then
 fi
 if [[ $# -gt 1 ]]; then echo "Usage: $0 [--load-only|--synthetic-smoke|--benchmark-precision|--profile-lat2v|--benchmark-prefill|segment]"; exit 2; fi
 if [[ $# -gt 0 ]]; then segment="$1"; fi
-if [[ "$segment" == --fixed-shadow-audit ]]; then
+if [[ "$segment" == --prefix-scope-audit ]]; then
+  mode=--prefix-scope-audit
+  segment=""
+  echo "合成輸入前綴可重用範圍診斷（不執行 KV 重用）"
+elif [[ "$segment" == --fixed-shadow-audit ]]; then
   mode=--fixed-shadow-audit
   segment=""
   echo "固定合成資料完整模型離線 A/B 診斷"
@@ -88,6 +92,15 @@ if [[ -n "${LAT2V_AUDIT_REPLAY_OUTPUT:-}" && -n "$segment" ]]; then
   mkdir "$run"
 else
   run="$(mktemp -d "$base/run.XXXXXX")"
+fi
+if [[ "$mode" == --prefix-scope-audit ]]; then
+  if "$py" tools/alpamayo-mlx/prefix_scope_audit.py --output "$run/prefix-scope" 2>&1 | tee "$run/prefix-scope.log"; then
+    open "$run/prefix-scope"
+    exit 0
+  else
+    open "$run"
+    exit 1
+  fi
 fi
 if [[ "$mode" == --fixed-shadow-audit ]]; then
   "$py" -m pip install "torch==2.7.0" "coremltools==9.0"

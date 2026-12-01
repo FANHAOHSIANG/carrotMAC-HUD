@@ -104,3 +104,9 @@ Tony lat2v 使用不同微調 checkpoint 和 AMD 專用 FP8/INT4 cache；不能�
 ## 固定合成資料完整模型 Shadow A/B
 
 `bash tools/alpamayo-mlx/Run-Alpamayo-Offline.command --fixed-shadow-audit`。停車、拔除 C4、退出 JetLink/HUD。固定兩組非道路圖樣、原始 BF16 權重及 1024 prefill，依序比較 MLX BF16、Core ML BF16、Core ML 加上 upstream INT8/INT4 shadow decoder。影像特徵準備單獨計時，模型耗時使用已備妥特徵，不含影像編碼或前處理。shadow 量化範圍是 upstream 合格 Linear/Embedding，與之前單獨 MLP 量化不同；未額外覆寫融合算子。報告暖機耗時、聚合數值差異、生成 ID 是否一致、Metal 峰值與失敗項目。無真實資料、無權重或軌跡輸出、無車輛介面，非道路驗證；未在 M4 實測。提供 `coreml/coreml-vision-summary.json`；若失敗另有 `fixed-shadow-audit.log`。
+
+## Prefill 剩餘研究範圍
+
+固定 MLX 來源 `43893667449fd5cdc621a8c8da3624ce014f202f` 的 `alpamayo2_edge.py` 每次 sample_trajectories 都建立 make_prompt_cache；prefix_cache_reserve 只是容量預留，並非跨呼叫重用。原始碼已有 speculative_cot，只有符合 greedy、batch 1、無 padding 條件才使用，且須核對草稿；不能以此保證總耗時改善。不得直接用相同 image token ID 當作影像特徵相同。
+
+`bash tools/alpamayo-mlx/Run-Alpamayo-Offline.command --prefix-scope-audit`：固定合成圖樣比較相同輸入、全部影像變更、兩張最新影像變更及導航文字變更的連續相同前綴；同時檢查 token ID、attention mask、embedding 與 M-RoPE position。僅記錄長度及數值相同範圍，無 KV 重用、無軌跡生成、無道路資料或控車接口。報告 `prefix-scope/prefix-scope-summary.json`。此為必要條件診斷，不代表可直接使用快取，未在 M4 實測。先前固定合成 A/B 中 INT4 最快但只減少約 7.9% 的已備妥特徵模型耗時；不能把語言模型局部算子改善視為實車即時效能。
