@@ -9,9 +9,19 @@ read -r -p "已確認？輸入 OFFLINE 繼續: " confirm
 [[ "$confirm" == OFFLINE ]] || exit 1
 segment=""
 mode=--load-only
+audit_segment=""
+if [[ "${1:-}" == --final-audit ]]; then
+  if [[ $# -gt 2 ]]; then echo "Usage: $0 --final-audit [local segment]"; exit 2; fi
+  audit_segment="${2:-}"
+  set -- --final-audit
+fi
 if [[ $# -gt 1 ]]; then echo "Usage: $0 [--load-only|--synthetic-smoke|--benchmark-precision|--profile-lat2v|--benchmark-prefill|segment]"; exit 2; fi
 if [[ $# -gt 0 ]]; then segment="$1"; fi
-if [[ "$segment" == --language-operator-probe ]]; then
+if [[ "$segment" == --final-audit ]]; then
+  mode=--final-audit
+  segment=""
+  echo "一次執行離線研究總驗證"
+elif [[ "$segment" == --language-operator-probe ]]; then
   mode=--language-operator-probe
   segment=""
   echo "離線語言模型獨立算子測試（隨機張量，無軌跡輸出）"
@@ -61,7 +71,20 @@ py="$venv/bin/python"
 "$py" -m pip install numpy scipy av pycapnp zstandard huggingface_hub
 "$py" -m pip install 'git+https://github.com/SMJD11/mlx-vla.git@43893667449fd5cdc621a8c8da3624ce014f202f'
 "$py" -m unittest discover -s tools/alpamayo-mlx -p 'test_*.py' -v
-run="$(mktemp -d "$base/run.XXXXXX")"
+if [[ -n "${LAT2V_AUDIT_REPLAY_OUTPUT:-}" && -n "$segment" ]]; then
+  run="$LAT2V_AUDIT_REPLAY_OUTPUT"
+  mkdir "$run"
+else
+  run="$(mktemp -d "$base/run.XXXXXX")"
+fi
+if [[ "$mode" == --final-audit ]]; then
+  "$py" -m pip install "torch==2.7.0" "coremltools==9.0"
+  args=(--output "$run/audit")
+  if [[ -n "$audit_segment" ]]; then args+=(--segment "$audit_segment"); fi
+  "$py" tools/alpamayo-mlx/final_audit.py "${args[@]}"
+  open "$run/audit"
+  exit 0
+fi
 if [[ "$mode" == --language-operator-probe ]]; then
   "$py" -m pip install "torch==2.7.0" "coremltools==9.0"
   if "$py" tools/alpamayo-mlx/language_operator_probe.py --offline-bench --output "$run/language" 2>&1 | tee "$run/language-probe.log"; then

@@ -88,3 +88,7 @@ Tony lat2v 使用不同微調 checkpoint 和 AMD 專用 FP8/INT4 cache；不能�
 ## 語言模型獨立算子診斷
 
 `bash tools/alpamayo-mlx/Run-Alpamayo-Offline.command --language-operator-probe`：停車、拔除 C4、退出 HUD/JetLink。僅以隨機張量測量第一層 RMSNorm、無 KV cache 的 causal attention、MLP、完整單層耗時（128/512/1024 tokens），另用獨立陣列運算估計有效讀寫吞吐。嘗試將獨立 MLP 轉為 Core ML FP16，比較特徵誤差及 CPU_AND_NE 耗時。這不是完整 Prefill 量測，不能外推即時駕駛效能；不改動原模型、不保存模型、無軌跡推論、無即時介面。報告 language/language-probe-summary.json 或 language-probe.log。尚未在 M4 實測。
+
+## 一次完成離線研究總驗證
+
+`bash tools/alpamayo-mlx/Run-Alpamayo-Offline.command --final-audit`：完整 28 層語言模型獨立隨機張量診斷、Core ML/MLX 合成 A/B、滾動快取與獨立負載重疊、固定 Tony 原始來源基準，彙整 `audit/final-audit.json`。可在命令後附加已下載完整本機 segment 路徑，額外執行既有離線回放；未提供或缺少影片即標記未執行，不以合成資料代替。停車、拔除 C4、退出 HUD/JetLink。此程序不含車輛控制或即時介面；研究結果不等同道路安全驗證。未在 M4 實測。
