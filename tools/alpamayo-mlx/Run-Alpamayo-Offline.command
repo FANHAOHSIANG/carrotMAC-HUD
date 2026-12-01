@@ -11,7 +11,11 @@ segment=""
 mode=--load-only
 if [[ $# -gt 1 ]]; then echo "Usage: $0 [--load-only|--synthetic-smoke|--benchmark-precision|segment]"; exit 2; fi
 if [[ $# -gt 0 ]]; then segment="$1"; fi
-if [[ "$segment" == --benchmark-precision ]]; then
+if [[ "$segment" == --profile-lat2v ]]; then
+  mode=--profile-lat2v
+  segment=""
+  echo "離線模型分段診斷及完全相同合成影像快取探測"
+elif [[ "$segment" == --benchmark-precision ]]; then
   mode=--benchmark-precision
   segment=""
   echo "BF16 / Q8 / Q4 非道路離線比較（不儲存量化模型）"
@@ -38,6 +42,12 @@ py="$venv/bin/python"
 "$py" -m pip install 'git+https://github.com/SMJD11/mlx-vla.git@43893667449fd5cdc621a8c8da3624ce014f202f'
 "$py" -m unittest discover -s tools/alpamayo-mlx -p 'test_*.py' -v
 run="$(mktemp -d "$base/run.XXXXXX")"
+if [[ "$mode" == --profile-lat2v ]]; then
+  "$py" tools/alpamayo-mlx/replay.py --offline-bench --synthetic-smoke --lat2v --profile-stages --smoke-runs 3 --output "$run/profile" 2>&1 | tee "$run/profile.log"
+  "$py" tools/alpamayo-mlx/replay.py --offline-bench --synthetic-smoke --lat2v --profile-stages --repeat-cache-probe --smoke-runs 3 --output "$run/cache-probe" 2>&1 | tee "$run/cache-probe.log"
+  open "$run"
+  exit 0
+fi
 if [[ "$mode" == --benchmark-precision ]]; then
   for precision in bf16 q8 q4; do
     echo "=== $precision ==="

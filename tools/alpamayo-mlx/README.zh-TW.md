@@ -64,3 +64,7 @@ Tony lat2v 使用不同微調 checkpoint 和 AMD 專用 FP8/INT4 cache；不能�
 ## BF16 / Q8 / Q4 合成輸入離線效能比較
 
 `bash tools/alpamayo-mlx/Run-Alpamayo-Offline.command --benchmark-precision`：原始 Lat2V BF16 嚴格載入後，在獨立 Python 程序內進行 Q8/Q4 暫時量化（不儲存、不部署權重），保留視覺塔、投影器及 action in/out 投影原始精度。每種精度測試四次相同非道路色彩圖樣，第一筆為冷啟動，其餘比較暖機 p50/p95、輸入準備及取樣耗時、Metal 峰值、量化耗時、相對 BF16 加速比。停車、拔除 C4、退出 HUD/JetLink。上傳 `precision-summary.json`；若失敗，提供對應 `.log`。未驗證道路精度或實車控制，不提供任何即時車輛介面。
+
+## 分段診斷
+
+`bash tools/alpamayo-mlx/Run-Alpamayo-Offline.command --profile-lat2v`。停車、拔除 C4、退出 HUD/JetLink。執行 BF16 非道路合成資料分段計時及相同圖樣的快取探測，輸出 profile/summary.json 與 cache-probe/summary.json。各階段包含同步開銷，decode_plus_expert 包含 expert，不能直接全部相加。重複完全相同影像只用於探測快取是否生效，不代表道路實際吞吐或可安全使用。未實作 Core ML ANE，未改動模型參數或控制程式。

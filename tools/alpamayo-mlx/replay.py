@@ -133,6 +133,8 @@ def main():
     p.add_argument("--samples", type=Path)
     p.add_argument("--load-only", action="store_true", help="Strictly load and evaluate weights, without any camera or trajectory input")
     p.add_argument("--synthetic-smoke", action="store_true", help="Offline non-road tensor/API check; no trajectory values exported")
+    p.add_argument("--profile-stages", action="store_true")
+    p.add_argument("--repeat-cache-probe", action="store_true")
     p.add_argument("--precision", choices=["bf16","q8","q4"], default="bf16")
     p.add_argument("--smoke-runs", type=int, choices=range(2,7), default=2)
     p.add_argument("--output", type=Path, required=True)
@@ -147,6 +149,8 @@ def main():
         p.error("Choose exactly one of --load-only, --synthetic-smoke or --samples")
     if a.synthetic_smoke and not a.lat2v:
         p.error("--synthetic-smoke requires --lat2v")
+    if (a.profile_stages or a.repeat_cache_probe) and not a.synthetic_smoke:
+        p.error("Profiling and cache probe require disconnected synthetic test")
     if a.precision != "bf16" and not a.synthetic_smoke:
         p.error("Quantized variants are restricted to disconnected synthetic tests")
     paths = sorted(a.samples.glob("*.npz"))[:a.max_samples] if a.samples is not None else []
@@ -201,16 +205,28 @@ def main():
         conversion_peak = int(mx.get_peak_memory())
         mx.clear_cache()
         mx.reset_peak_memory()
+        from contextlib import nullcontext
+        from profile_stages import stage_timers, summarize_stages
         timings, preparation_ms, sampling_ms = [], [], []
+        stages, cache_misses, generated_token_counts = [], [], []
+        if a.repeat_cache_probe:
+            model.clear_vision_cache()
         for i in range(a.smoke_runs):
             offline_guard()
             sample = synthetic_input()
             start = time.perf_counter()
-            inputs = model.prepare_driving_inputs(sample,processor,nav_text="",use_vision_cache=False)
+            inputs = model.prepare_driving_inputs(sample,processor,nav_text="",use_vision_cache=a.repeat_cache_probe)
+            misses = inputs["tokenized_data"].get("image_cache_miss_indices")
+            cache_misses.append(len(misses) if misses is not None else None)
             mx.synchronize()
             prepared = time.perf_counter()
-            pred, rotations, _, extra = model.sample_trajectories(inputs,tokenizer=processor.tokenizer,
-                num_traj_sets=1,num_traj_samples=1, **sampler_options(True))
+            records = {}
+            with stage_timers(model,mx,records) if a.profile_stages else nullcontext():
+                pred, rotations, _, extra = model.sample_trajectories(inputs,tokenizer=processor.tokenizer,
+                    num_traj_sets=1,num_traj_samples=1, **sampler_options(True))
+            stages.append(summarize_stages(records))
+            ids = extra.get("generated_ids")
+            generated_token_counts.append(int(np.sum(np.asarray(ids)>=0)) if ids is not None else None)
             mx.synchronize()
             result_xyz(pred)
             if not np.isfinite(np.asarray(rotations)).all():
@@ -226,7 +242,10 @@ def main():
             driving_accuracy_tested=False, control_validated=False,
             output_shape=[1,1,1,64,3], load_ms=round(load_ms,2),
             precision=a.precision, quantized_layers=quantized_layers, quantization_ms=quant_ms,
-            conversion_peak_metal_bytes=conversion_peak, vision_cache=False,
+            conversion_peak_metal_bytes=conversion_peak, vision_cache=a.repeat_cache_probe,
+            cache_probe="identical_nonroad_frames_upper_bound_only" if a.repeat_cache_probe else None,
+            cache_miss_counts=cache_misses, stage_profiling=a.profile_stages,
+            stage_ms=stages, generated_token_counts=generated_token_counts,
             inference_ms=timings, preparation_ms=preparation_ms, sampling_ms=sampling_ms,
             warm_p50_ms=float(np.median(timings[1:])), warm_p95_ms=float(np.percentile(timings[1:],95)),
             peak_metal_bytes=int(mx.get_peak_memory()),device=platform.machine())
