@@ -17,7 +17,11 @@ if [[ "${1:-}" == --final-audit ]]; then
 fi
 if [[ $# -gt 1 ]]; then echo "Usage: $0 [--load-only|--synthetic-smoke|--benchmark-precision|--profile-lat2v|--benchmark-prefill|segment]"; exit 2; fi
 if [[ $# -gt 0 ]]; then segment="$1"; fi
-if [[ "$segment" == --mixed-language-audit ]]; then
+if [[ "$segment" == --fixed-shadow-audit ]]; then
+  mode=--fixed-shadow-audit
+  segment=""
+  echo "固定合成資料完整模型離線 A/B 診斷"
+elif [[ "$segment" == --mixed-language-audit ]]; then
   mode=--mixed-language-audit
   segment=""
   echo "完整獨立語言網路混合精度與融合算子診斷（隨機張量）"
@@ -84,6 +88,16 @@ if [[ -n "${LAT2V_AUDIT_REPLAY_OUTPUT:-}" && -n "$segment" ]]; then
   mkdir "$run"
 else
   run="$(mktemp -d "$base/run.XXXXXX")"
+fi
+if [[ "$mode" == --fixed-shadow-audit ]]; then
+  "$py" -m pip install "torch==2.7.0" "coremltools==9.0"
+  if "$py" tools/alpamayo-mlx/coreml_vision_probe.py --offline-bench --fixed-shadow-ab --output "$run/coreml" 2>&1 | tee "$run/fixed-shadow-audit.log"; then
+    open "$run/coreml"
+    exit 0
+  else
+    open "$run"
+    exit 1
+  fi
 fi
 if [[ "$mode" == --mixed-language-audit ]]; then
   if "$py" tools/alpamayo-mlx/mixed_language_audit.py --output "$run/mixed-language" 2>&1 | tee "$run/mixed-language.log"; then

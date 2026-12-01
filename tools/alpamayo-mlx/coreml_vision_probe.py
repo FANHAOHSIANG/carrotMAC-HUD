@@ -163,6 +163,7 @@ def main():
     p.add_argument("--offline-bench",action="store_true",required=True)
     p.add_argument("--compare-synthetic-outputs",action="store_true")
     p.add_argument("--rolling-overlap",action="store_true")
+    p.add_argument("--fixed-shadow-ab",action="store_true")
     a = p.parse_args()
     offline_guard()
     import mlx.core as mx
@@ -261,6 +262,14 @@ def main():
                 from synthetic_overlap_probe import run_probe
                 row["compute_plan"]=compute_plan_summary(converted,ct)
                 row["rolling_overlap_probe"]=run_probe(model,processor,converted,shape,mx)
+            if a.fixed_shadow_ab:
+                from fixed_shadow_ab import run_fixed_ab
+                def checkpoint(result):
+                    row["fixed_shadow_ab"]=result
+                    save()
+                row["fixed_shadow_ab"]=run_fixed_ab(model,processor,converted,shape,mx,checkpoint)
+                if row["fixed_shadow_ab"]["status"]!="completed":
+                    raise RuntimeError("One or more fixed synthetic A/B variants failed; see report")
         except Exception as e:
             row.update(status="failed",error=f"{type(e).__name__}: {e}")
             print(row["error"],flush=True)

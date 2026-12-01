@@ -100,3 +100,7 @@ Tony lat2v 使用不同微調 checkpoint 和 AMD 專用 FP8/INT4 cache；不能�
 ## 一次完成獨立語言網路混合精度與融合算子診斷
 
 `bash tools/alpamayo-mlx/Run-Alpamayo-Offline.command --mixed-language-audit`。停車、拔除 C4、退出 JetLink/HUD。固定 Lat2V 原始權重、隨機 hidden states，比較完整 28 層語言網路的原始 BF16、手動 BF16 參考與 MLX compile ReLU²，分別測量 128/512/1024 token 無快取 prefill。固定 1024 隨機 prefix 的單 token hidden state 診斷另外比較暫時 INT8/INT4 MLP 權重、融合 ReLU²，attention 保持原精度。記錄耗時、隱藏狀態誤差、暫時量化大小及失敗項目；不存權重或 hidden states、不做 token/軌跡生成、不載入道路資料、不更改原模型參數或車輛介面。結果 `mixed-language/mixed-language-summary.json`，錯誤時 `mixed-language.log`。非完整駕駛模型混合推論，未在 M4 實測，真實道路及 JetLink 整合仍未驗證。
+
+## 固定合成資料完整模型 Shadow A/B
+
+`bash tools/alpamayo-mlx/Run-Alpamayo-Offline.command --fixed-shadow-audit`。停車、拔除 C4、退出 JetLink/HUD。固定兩組非道路圖樣、原始 BF16 權重及 1024 prefill，依序比較 MLX BF16、Core ML BF16、Core ML 加上 upstream INT8/INT4 shadow decoder。影像特徵準備單獨計時，模型耗時使用已備妥特徵，不含影像編碼或前處理。shadow 量化範圍是 upstream 合格 Linear/Embedding，與之前單獨 MLP 量化不同；未額外覆寫融合算子。報告暖機耗時、聚合數值差異、生成 ID 是否一致、Metal 峰值與失敗項目。無真實資料、無權重或軌跡輸出、無車輛介面，非道路驗證；未在 M4 實測。提供 `coreml/coreml-vision-summary.json`；若失敗另有 `fixed-shadow-audit.log`。
