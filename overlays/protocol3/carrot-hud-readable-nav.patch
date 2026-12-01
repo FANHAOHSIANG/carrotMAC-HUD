@@ -135,10 +135,10 @@ index 1527fce..db5ace7 100644
 -        age = time.monotonic() - signal.meta.received_mono_s
 +    @staticmethod
 +    def _summary_signal(navi: NaviLiveState | None, now: float) -> tuple[int | None, int | None] | None:
-+        if navi is None or (navi.status is not None and navi.status.off_route):
++        if navi is None or (navi.status is not None and navi.status.off_route and (navi.status.route_present or navi.status.guidance_active)):
 +            return None
 +        signal = navi.traffic_light
-+        if signal is None or signal.meta is None:
++        if signal is None or signal.meta is None or (navi.status is not None and navi.status.off_route and signal.meta.received_mono_s < navi.status.meta.received_mono_s):
 +            return None
 +        age = now - signal.meta.received_mono_s
          if not 0 <= age < 2.5:
@@ -221,7 +221,8 @@ index 1527fce..db5ace7 100644
 +    @staticmethod
 +    def _summary_camera(navi: NaviLiveState | None, now: float) -> tuple[float, float] | None:
          speed = navi.speed if navi is not None else None
-         if speed is None or speed.meta is None or not 0 <= now - speed.meta.received_mono_s < 3.0:
+-        if speed is None or speed.meta is None or not 0 <= now - speed.meta.received_mono_s < 3.0:
++        if speed is None or speed.meta is None or not 0 <= now - speed.meta.received_mono_s < 3.0 or (navi.status is not None and navi.status.off_route and (navi.status.route_present or navi.status.guidance_active or speed.meta.received_mono_s < navi.status.meta.received_mono_s)):
 -            return
 +            return None
          notices = (
@@ -244,7 +245,7 @@ index 1527fce..db5ace7 100644
 +
 +    def _draw_navi_summary_alerts(self, state: ClusterUiState, screen_mode: int) -> None:
 +        navi = state.navi_live
-+        if navi is None or (navi.status is not None and navi.status.off_route):
++        if navi is None or (navi.status is not None and navi.status.off_route and (navi.status.route_present or navi.status.guidance_active)):
 +            return
 +        now = time.monotonic()
 +        signal = self._summary_signal(navi, now)
