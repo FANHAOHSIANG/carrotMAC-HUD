@@ -80,3 +80,7 @@ Tony lat2v 使用不同微調 checkpoint 和 AMD 專用 FP8/INT4 cache；不能�
 ## Core ML / MLX 合成輸出 A/B
 
 `bash tools/alpamayo-mlx/Run-Alpamayo-Offline.command --coreml-output-ab`。停車、拔除 C4、退出 JetLink/HUD。原始 BF16 權重、相同取樣策略、兩組非道路圖樣，逐次比較 MLX 與暫時 Core ML FP16 特徵對離線輸出的聚合誤差及耗時，不保存軌跡、權重或可部署模型。Core ML Compute Plan 記錄預計裝置及可用裝置，並非實際 ANE 執行追蹤。任何不支援的 grid 直接失敗，不回退。報告 coreml/coreml-vision-summary.json 和 coreml-ab.log。未驗證實車精度、未做即時整合。
+
+## 合成影像快取與獨立硬體負載重疊測試
+
+`bash tools/alpamayo-mlx/Run-Alpamayo-Offline.command --coreml-overlap-probe`：停車、拔除 C4、退出 JetLink/HUD。四組固定十張非道路合成圖樣，每輪移動舊影像並加入兩張變化影像，以 patch 內容雜湊及 grid 作為快取鍵，比較命中數、特徵誤差及耗時。另比較 Core ML 兩張圖樣與 MLX 已備妥特徵的獨立合成推論工作負載，依序與重疊各三輪；不代表即時管線吞吐，也不證明實際 ANE 執行。無車輛介面、不保存模型或軌跡。提供 coreml-overlap.log 或 coreml/coreml-vision-summary.json。未在 M4 實測。

@@ -162,6 +162,7 @@ def main():
     p.add_argument("--output",type=Path,required=True)
     p.add_argument("--offline-bench",action="store_true",required=True)
     p.add_argument("--compare-synthetic-outputs",action="store_true")
+    p.add_argument("--rolling-overlap",action="store_true")
     a = p.parse_args()
     offline_guard()
     import mlx.core as mx
@@ -256,6 +257,10 @@ def main():
                 row["compute_plan"]=compute_plan_summary(converted,ct)
                 row["synthetic_output_comparison"]=compare_synthetic_outputs(model,processor,converted,shape,mx)
                 row["synthetic_output_comparison_completed"]=True
+            if a.rolling_overlap:
+                from synthetic_overlap_probe import run_probe
+                row["compute_plan"]=compute_plan_summary(converted,ct)
+                row["rolling_overlap_probe"]=run_probe(model,processor,converted,shape,mx)
         except Exception as e:
             row.update(status="failed",error=f"{type(e).__name__}: {e}")
             print(row["error"],flush=True)
