@@ -96,3 +96,7 @@ Tony lat2v 使用不同微調 checkpoint 和 AMD 專用 FP8/INT4 cache；不能�
 ## Metal 通用算術微基準（非模型）
 
 `bash tools/alpamayo-mlx/Run-Alpamayo-Offline.command --metal-arithmetic-probe`：以固定種子隨機矩陣比較 BF16、FP16、affine INT8/INT4、MXFP8、MXFP4，以及 eager、MLX compile 和自訂 Metal ReLU²。報告冷啟動、暖機 p50/p95、相對 L2/最大誤差、壓縮權重大小及不支援項目。MXFP8 格式成功不證明原生 FP8 硬體運算，也不是 Tony AMD 數值配方。未載入或改動模型、未匯出算子、不接車輛。結果 `metal/metal-arithmetic-summary.json`，失敗時提供 `metal-arithmetic.log`。未在 M4 實測。停車、拔除 C4、退出 JetLink/HUD。
+
+## 一次完成獨立語言網路混合精度與融合算子診斷
+
+`bash tools/alpamayo-mlx/Run-Alpamayo-Offline.command --mixed-language-audit`。停車、拔除 C4、退出 JetLink/HUD。固定 Lat2V 原始權重、隨機 hidden states，比較完整 28 層語言網路的原始 BF16、手動 BF16 參考與 MLX compile ReLU²，分別測量 128/512/1024 token 無快取 prefill。固定 1024 隨機 prefix 的單 token hidden state 診斷另外比較暫時 INT8/INT4 MLP 權重、融合 ReLU²，attention 保持原精度。記錄耗時、隱藏狀態誤差、暫時量化大小及失敗項目；不存權重或 hidden states、不做 token/軌跡生成、不載入道路資料、不更改原模型參數或車輛介面。結果 `mixed-language/mixed-language-summary.json`，錯誤時 `mixed-language.log`。非完整駕駛模型混合推論，未在 M4 實測，真實道路及 JetLink 整合仍未驗證。

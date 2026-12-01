@@ -17,7 +17,11 @@ if [[ "${1:-}" == --final-audit ]]; then
 fi
 if [[ $# -gt 1 ]]; then echo "Usage: $0 [--load-only|--synthetic-smoke|--benchmark-precision|--profile-lat2v|--benchmark-prefill|segment]"; exit 2; fi
 if [[ $# -gt 0 ]]; then segment="$1"; fi
-if [[ "$segment" == --metal-arithmetic-probe ]]; then
+if [[ "$segment" == --mixed-language-audit ]]; then
+  mode=--mixed-language-audit
+  segment=""
+  echo "完整獨立語言網路混合精度與融合算子診斷（隨機張量）"
+elif [[ "$segment" == --metal-arithmetic-probe ]]; then
   mode=--metal-arithmetic-probe
   segment=""
   echo "Metal 通用隨機矩陣與融合算子診斷（不載入模型）"
@@ -80,6 +84,15 @@ if [[ -n "${LAT2V_AUDIT_REPLAY_OUTPUT:-}" && -n "$segment" ]]; then
   mkdir "$run"
 else
   run="$(mktemp -d "$base/run.XXXXXX")"
+fi
+if [[ "$mode" == --mixed-language-audit ]]; then
+  if "$py" tools/alpamayo-mlx/mixed_language_audit.py --output "$run/mixed-language" 2>&1 | tee "$run/mixed-language.log"; then
+    open "$run/mixed-language"
+    exit 0
+  else
+    open "$run/mixed-language"
+    exit 1
+  fi
 fi
 if [[ "$mode" == --metal-arithmetic-probe ]]; then
   if "$py" tools/alpamayo-mlx/metal_arithmetic_probe.py --output "$run/metal" 2>&1 | tee "$run/metal-arithmetic.log"; then
