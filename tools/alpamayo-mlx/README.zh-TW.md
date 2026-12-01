@@ -68,3 +68,7 @@ Tony lat2v 使用不同微調 checkpoint 和 AMD 專用 FP8/INT4 cache；不能�
 ## 分段診斷
 
 `bash tools/alpamayo-mlx/Run-Alpamayo-Offline.command --profile-lat2v`。停車、拔除 C4、退出 HUD/JetLink。執行 BF16 非道路合成資料分段計時及相同圖樣的快取探測，輸出 profile/summary.json 與 cache-probe/summary.json。各階段包含同步開銷，decode_plus_expert 包含 expert，不能直接全部相加。重複完全相同影像只用於探測快取是否生效，不代表道路實際吞吐或可安全使用。未實作 Core ML ANE，未改動模型參數或控制程式。
+
+## Prefill 分段比較（非道路離線）
+
+`bash tools/alpamayo-mlx/Run-Alpamayo-Offline.command --benchmark-prefill`。比較 BF16 256/512/1024/2048 分段，保持原始取樣策略、影像尺寸、模型權重，不做 token 剪枝。每組獨立程序、一次冷啟動兩次完全相同合成影像快取命中。報告 `prefill-summary.json`，只記錄耗時、記憶體、生成 token 數及輸出雜湊。雜湊相同只證明此次合成輸出的位元一致，雜湊不同不代表道路精度差；不得據此部署。Core ML ANE 尚未移植：固定 mlx-vla 來源提供 external vision encoder hook，但未找到對應完整轉換工具或同一 Lat2V 的 ANE 權重。停車、拔除 C4、退出 JetLink/HUD。

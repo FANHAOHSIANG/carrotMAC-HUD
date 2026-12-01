@@ -9,9 +9,13 @@ read -r -p "已確認？輸入 OFFLINE 繼續: " confirm
 [[ "$confirm" == OFFLINE ]] || exit 1
 segment=""
 mode=--load-only
-if [[ $# -gt 1 ]]; then echo "Usage: $0 [--load-only|--synthetic-smoke|--benchmark-precision|segment]"; exit 2; fi
+if [[ $# -gt 1 ]]; then echo "Usage: $0 [--load-only|--synthetic-smoke|--benchmark-precision|--profile-lat2v|--benchmark-prefill|segment]"; exit 2; fi
 if [[ $# -gt 0 ]]; then segment="$1"; fi
-if [[ "$segment" == --profile-lat2v ]]; then
+if [[ "$segment" == --benchmark-prefill ]]; then
+  mode=--benchmark-prefill
+  segment=""
+  echo "BF16 Prefill 分段比較：離線相同合成圖樣，完全快取命中探測"
+elif [[ "$segment" == --profile-lat2v ]]; then
   mode=--profile-lat2v
   segment=""
   echo "離線模型分段診斷及完全相同合成影像快取探測"
@@ -42,6 +46,18 @@ py="$venv/bin/python"
 "$py" -m pip install 'git+https://github.com/SMJD11/mlx-vla.git@43893667449fd5cdc621a8c8da3624ce014f202f'
 "$py" -m unittest discover -s tools/alpamayo-mlx -p 'test_*.py' -v
 run="$(mktemp -d "$base/run.XXXXXX")"
+if [[ "$mode" == --benchmark-prefill ]]; then
+  for step in 512 256 1024 2048; do
+    if "$py" tools/alpamayo-mlx/replay.py --offline-bench --synthetic-smoke --lat2v --profile-stages --repeat-cache-probe --smoke-runs 3 --prefill-step-size "$step" --output "$run/prefill-$step" 2>&1 | tee "$run/prefill-$step.log"; then
+      echo "prefill $step passed"
+    else
+      touch "$run/prefill-$step.failed"
+    fi
+  done
+  open "$run"
+  "$py" tools/alpamayo-mlx/summarize_prefill.py "$run"
+  exit 0
+fi
 if [[ "$mode" == --profile-lat2v ]]; then
   "$py" tools/alpamayo-mlx/replay.py --offline-bench --synthetic-smoke --lat2v --profile-stages --smoke-runs 3 --output "$run/profile" 2>&1 | tee "$run/profile.log"
   "$py" tools/alpamayo-mlx/replay.py --offline-bench --synthetic-smoke --lat2v --profile-stages --repeat-cache-probe --smoke-runs 3 --output "$run/cache-probe" 2>&1 | tee "$run/cache-probe.log"
