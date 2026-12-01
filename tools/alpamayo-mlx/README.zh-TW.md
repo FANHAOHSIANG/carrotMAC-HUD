@@ -2,7 +2,7 @@
 
 本分支的啟動器預設嘗試載入 karelnagel 原始合併微調權重，不使用 Safman 基礎 Q4 冒充 Lat2V。固定原始 checkpoint 34c8c070b1557c8df79ebf3688ed0ff840f339a0，排除 AMD cache，MLX strict=True，停用 remote code。採用原作者的 greedy、兩步 Euler、零初始噪聲設定。模型權重與實機推論尚未驗證；若模型配置、權重、processor 或 MLX sanitize 不相容，直接報錯，不降級、不輸出假結果。
 
-使用方式：停車、拔除 C4、退出 HUD/JetLink，再執行 `bash tools/alpamayo-mlx/Run-Alpamayo-Offline.command`。輸入 OFFLINE 後提供完整本機雙鏡頭 segment 資料夾（rlog.zst、fcamera.hevc、ecamera.hevc）。原始 BF16 權重約 5.3 GB；請保留足夠磁碟及統一記憶體。結果記錄模型 ID、revision、取樣參數、延遲與 Metal 峰值記憶體。原 Q4 baseline 可手動呼叫 replay.py 不加 --lat2v。這不是即時 JetLink 模型，也未啟用控車。
+使用方式：停車、拔除 C4、退出 HUD/JetLink，再執行 `bash tools/alpamayo-mlx/Run-Alpamayo-Offline.command --load-only`。輸入 OFFLINE 後僅下載及嚴格載入權重，不需要任何行車資料，不執行推論。無參數也預設此模式。若有完整本機雙鏡頭 segment（rlog.zst、fcamera.hevc、ecamera.hevc），以資料夾路徑取代 --load-only 可執行離線回放。原始 BF16 權重約 5.3 GB；請保留足夠磁碟及統一記憶體。結果記錄模型 ID、revision、取樣參數、延遲與 Metal 峰值記憶體。原 Q4 baseline 可手動呼叫 replay.py 不加 --lat2v。這不是即時 JetLink 模型，也未啟用控車。
 
 以下為原分支基礎 Q4 文件（啟動器行為以上方新說明為準）：
 

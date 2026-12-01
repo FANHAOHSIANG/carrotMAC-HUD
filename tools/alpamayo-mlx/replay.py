@@ -92,7 +92,8 @@ def score(xyz, ground):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--samples", type=Path, required=True)
+    p.add_argument("--samples", type=Path)
+    p.add_argument("--load-only", action="store_true", help="Strictly load and evaluate weights, without any camera or trajectory input")
     p.add_argument("--output", type=Path, required=True)
     p.add_argument("--lat2v", action="store_true", help="Try original merged Lat2V BF16 checkpoint using strict MLX loading")
     p.add_argument("--revision", help="Hugging Face exact commit; first run resolves and records current SHA")
@@ -101,8 +102,10 @@ def main():
     a = p.parse_args()
     offline_guard()
     if not 1 <= a.max_samples <= 60: p.error("max-samples must be 1..60")
-    paths = sorted(a.samples.glob("*.npz"))[:a.max_samples]
-    if not paths: p.error("No exported NPZ samples")
+    if a.load_only == (a.samples is not None):
+        p.error("Choose exactly one of --load-only or --samples")
+    paths = [] if a.load_only else sorted(a.samples.glob("*.npz"))[:a.max_samples]
+    if not a.load_only and not paths: p.error("No exported NPZ samples")
     for path in paths: read_sample(path)
     from huggingface_hub import HfApi, snapshot_download
     from mlx_vlm import load
@@ -125,12 +128,22 @@ def main():
             raise RuntimeError("Unexpected Lat2V model configuration; conversion must be reviewed")
     offline_guard()
     a.output.mkdir(parents=True, exist_ok=False)
+    mx.reset_peak_memory()
     t = time.perf_counter()
     model, processor = load(weights, strict=True, trust_remote_code=False)
+    mx.eval(model.parameters())
     mx.synchronize()
     load_ms = (time.perf_counter()-t)*1000
     if not hasattr(model,"prepare_driving_inputs") or not hasattr(model,"sample_trajectories"):
         raise RuntimeError("Incompatible MLX-VLA model")
+    if a.load_only:
+        summary = dict(model=model_id, revision=revision, mlx_source=MLX_REV,
+            status="weights_loaded", strict_load=True, load_ms=round(load_ms,2),
+            peak_metal_bytes=int(mx.get_peak_memory()), device=platform.machine(),
+            offline_only=True, inference_tested=False, samples=0)
+        (a.output/"summary.json").write_text(json.dumps(summary,indent=2)+"\n")
+        print(json.dumps(summary,indent=2), flush=True)
+        return
     metrics = []
     with (a.output/"results.jsonl").open("x",encoding="utf-8") as f:
         for path in paths:
