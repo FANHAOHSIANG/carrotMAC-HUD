@@ -17,7 +17,11 @@ if [[ "${1:-}" == --final-audit ]]; then
 fi
 if [[ $# -gt 1 ]]; then echo "Usage: $0 [--load-only|--synthetic-smoke|--benchmark-precision|--profile-lat2v|--benchmark-prefill|segment]"; exit 2; fi
 if [[ $# -gt 0 ]]; then segment="$1"; fi
-if [[ "$segment" == --prefix-scope-audit ]]; then
+if [[ "$segment" == --feasibility-closeout ]]; then
+  mode=--feasibility-closeout
+  segment=""
+  echo "最後一輪離線可行性診斷（合成資料）"
+elif [[ "$segment" == --prefix-scope-audit ]]; then
   mode=--prefix-scope-audit
   segment=""
   echo "合成輸入前綴可重用範圍診斷（不執行 KV 重用）"
@@ -92,6 +96,15 @@ if [[ -n "${LAT2V_AUDIT_REPLAY_OUTPUT:-}" && -n "$segment" ]]; then
   mkdir "$run"
 else
   run="$(mktemp -d "$base/run.XXXXXX")"
+fi
+if [[ "$mode" == --feasibility-closeout ]]; then
+  if "$py" tools/alpamayo-mlx/feasibility_closeout.py --output "$run/closeout"; then
+    open "$run/closeout"
+    exit 0
+  else
+    open "$run"
+    exit 1
+  fi
 fi
 if [[ "$mode" == --prefix-scope-audit ]]; then
   if "$py" tools/alpamayo-mlx/prefix_scope_audit.py --output "$run/prefix-scope" 2>&1 | tee "$run/prefix-scope.log"; then

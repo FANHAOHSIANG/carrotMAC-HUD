@@ -136,6 +136,7 @@ def main():
     p.add_argument("--profile-stages", action="store_true")
     p.add_argument("--prefill-step-size", type=int, choices=[256,512,1024,2048], default=512)
     p.add_argument("--repeat-cache-probe", action="store_true")
+    p.add_argument("--synthetic-speculative-probe", action="store_true", help="Offline identical synthetic patterns only; no live use")
     p.add_argument("--precision", choices=["bf16","q8","q4"], default="bf16")
     p.add_argument("--smoke-runs", type=int, choices=range(2,7), default=2)
     p.add_argument("--output", type=Path, required=True)
@@ -154,6 +155,8 @@ def main():
         p.error("Prefill sweep is restricted to disconnected synthetic tests")
     if (a.profile_stages or a.repeat_cache_probe) and not a.synthetic_smoke:
         p.error("Profiling and cache probe require disconnected synthetic test")
+    if a.synthetic_speculative_probe and not (a.synthetic_smoke and a.repeat_cache_probe and a.precision=="bf16"):
+        p.error("Speculative probe requires BF16 synthetic smoke with identical-frame cache probe")
     if a.precision != "bf16" and not a.synthetic_smoke:
         p.error("Quantized variants are restricted to disconnected synthetic tests")
     paths = sorted(a.samples.glob("*.npz"))[:a.max_samples] if a.samples is not None else []
@@ -213,6 +216,7 @@ def main():
         timings, preparation_ms, sampling_ms = [], [], []
         stages, cache_misses, generated_token_counts = [], [], []
         output_hashes = []
+        speculative_stats = []
         if a.repeat_cache_probe:
             model.clear_vision_cache()
         for i in range(a.smoke_runs):
@@ -227,9 +231,12 @@ def main():
             records = {}
             with stage_timers(model,mx,records) if a.profile_stages else nullcontext():
                 pred, rotations, _, extra = model.sample_trajectories(inputs,tokenizer=processor.tokenizer,
-                    num_traj_sets=1,num_traj_samples=1,prefill_step_size=a.prefill_step_size, **sampler_options(True))
+                    num_traj_sets=1,num_traj_samples=1,prefill_step_size=a.prefill_step_size,
+                    speculative_cot=a.synthetic_speculative_probe, **sampler_options(True))
             stages.append(summarize_stages(records))
             ids = extra.get("generated_ids")
+            stats=extra.get("spec_stats") or {}
+            speculative_stats.append({k:int(stats[k]) for k in ("total_tokens","forward_passes","accepted_draft_tokens") if k in stats})
             generated_token_counts.append(int(np.sum(np.asarray(ids)>=0)) if ids is not None else None)
             mx.synchronize()
             result_xyz(pred)
@@ -253,6 +260,7 @@ def main():
             cache_miss_counts=cache_misses, stage_profiling=a.profile_stages,
             stage_ms=stages, generated_token_counts=generated_token_counts,
             prefill_step_size=a.prefill_step_size, synthetic_output_sha256=output_hashes,
+            speculative_cot=a.synthetic_speculative_probe, speculative_stats=speculative_stats,
             inference_ms=timings, preparation_ms=preparation_ms, sampling_ms=sampling_ms,
             warm_p50_ms=float(np.median(timings[1:])), warm_p95_ms=float(np.percentile(timings[1:],95)),
             peak_metal_bytes=int(mx.get_peak_memory()),device=platform.machine())

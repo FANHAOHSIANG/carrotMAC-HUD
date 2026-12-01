@@ -110,3 +110,7 @@ Tony lat2v 使用不同微調 checkpoint 和 AMD 專用 FP8/INT4 cache；不能�
 固定 MLX 來源 `43893667449fd5cdc621a8c8da3624ce014f202f` 的 `alpamayo2_edge.py` 每次 sample_trajectories 都建立 make_prompt_cache；prefix_cache_reserve 只是容量預留，並非跨呼叫重用。原始碼已有 speculative_cot，只有符合 greedy、batch 1、無 padding 條件才使用，且須核對草稿；不能以此保證總耗時改善。不得直接用相同 image token ID 當作影像特徵相同。
 
 `bash tools/alpamayo-mlx/Run-Alpamayo-Offline.command --prefix-scope-audit`：固定合成圖樣比較相同輸入、全部影像變更、兩張最新影像變更及導航文字變更的連續相同前綴；同時檢查 token ID、attention mask、embedding 與 M-RoPE position。僅記錄長度及數值相同範圍，無 KV 重用、無軌跡生成、無道路資料或控車接口。報告 `prefix-scope/prefix-scope-summary.json`。此為必要條件診斷，不代表可直接使用快取，未在 M4 實測。先前固定合成 A/B 中 INT4 最快但只減少約 7.9% 的已備妥特徵模型耗時；不能把語言模型局部算子改善視為實車即時效能。
+
+## 最後一輪離線可行性診斷
+
+`bash tools/alpamayo-mlx/Run-Alpamayo-Offline.command --feasibility-closeout`：一次收集合成輸入的前綴一致性（含八張影像人工移動至其他時間槽）、原生 BF16 greedy decode 與 upstream speculative_cot 的相同合成輸入比較。固定原始權重、同一合成資料、相同影像特徵快取設定、1024 prefill；比較暖機耗時、接受草稿數與輸出 SHA256，僅記錄聚合結果。不是實際道路時間序列，未使用跨呼叫語言 KV 快取、不刪減視覺 token、不改推理方式或控車介面。既有 prefill 分段測試不重跑。尚無完整真實雙鏡頭片段，路測離線回放未做。結果 `closeout/feasibility-closeout.json`，錯誤另有各子項 log。未在 M4 實測。

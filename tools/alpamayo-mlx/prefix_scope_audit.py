@@ -101,6 +101,13 @@ def main():
         shifted["image_frames"][[4,9]]=255-shifted["image_frames"][[4,9]]
         compare("two_latest_images_changed",ref,prompt(shifted))
         compare("navigation_text_changed",ref,prompt(base,"Continue straight."))
+        # Artificial slot shift: eight pixel arrays move to different positions.
+        # This is not a physical 100 ms capture timeline (offsets are nonuniform).
+        roll=synthetic_input()
+        for start in (0,5):
+            roll["image_frames"][start:start+4]=base["image_frames"][start+1:start+5]
+            roll["image_frames"][start+4]=255-base["image_frames"][start+4]
+        compare("eight_frames_shifted_to_other_slots",ref,prompt(roll))
         report.update(status="completed",strict_load=True)
     except Exception as e:
         report.update(status="failed",error=f"{type(e).__name__}: {e}")
