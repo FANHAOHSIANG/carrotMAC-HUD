@@ -17,7 +17,11 @@ if [[ "${1:-}" == --final-audit ]]; then
 fi
 if [[ $# -gt 1 ]]; then echo "Usage: $0 [--load-only|--synthetic-smoke|--benchmark-precision|--profile-lat2v|--benchmark-prefill|segment]"; exit 2; fi
 if [[ $# -gt 0 ]]; then segment="$1"; fi
-if [[ "$segment" == --final-audit ]]; then
+if [[ "$segment" == --metal-arithmetic-probe ]]; then
+  mode=--metal-arithmetic-probe
+  segment=""
+  echo "Metal 通用隨機矩陣與融合算子診斷（不載入模型）"
+elif [[ "$segment" == --final-audit ]]; then
   mode=--final-audit
   segment=""
   echo "一次執行離線研究總驗證"
@@ -76,6 +80,15 @@ if [[ -n "${LAT2V_AUDIT_REPLAY_OUTPUT:-}" && -n "$segment" ]]; then
   mkdir "$run"
 else
   run="$(mktemp -d "$base/run.XXXXXX")"
+fi
+if [[ "$mode" == --metal-arithmetic-probe ]]; then
+  if "$py" tools/alpamayo-mlx/metal_arithmetic_probe.py --output "$run/metal" 2>&1 | tee "$run/metal-arithmetic.log"; then
+    open "$run/metal"
+    exit 0
+  else
+    open "$run"
+    exit 1
+  fi
 fi
 if [[ "$mode" == --final-audit ]]; then
   "$py" -m pip install "torch==2.7.0" "coremltools==9.0"

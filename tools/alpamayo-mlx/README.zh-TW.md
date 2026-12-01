@@ -92,3 +92,7 @@ Tony lat2v 使用不同微調 checkpoint 和 AMD 專用 FP8/INT4 cache；不能�
 ## 一次完成離線研究總驗證
 
 `bash tools/alpamayo-mlx/Run-Alpamayo-Offline.command --final-audit`：完整 28 層語言模型獨立隨機張量診斷、Core ML/MLX 合成 A/B、滾動快取與獨立負載重疊、固定 Tony 原始來源基準，彙整 `audit/final-audit.json`。可在命令後附加已下載完整本機 segment 路徑，額外執行既有離線回放；未提供或缺少影片即標記未執行，不以合成資料代替。停車、拔除 C4、退出 HUD/JetLink。此程序不含車輛控制或即時介面；研究結果不等同道路安全驗證。未在 M4 實測。
+
+## Metal 通用算術微基準（非模型）
+
+`bash tools/alpamayo-mlx/Run-Alpamayo-Offline.command --metal-arithmetic-probe`：以固定種子隨機矩陣比較 BF16、FP16、affine INT8/INT4、MXFP8、MXFP4，以及 eager、MLX compile 和自訂 Metal ReLU²。報告冷啟動、暖機 p50/p95、相對 L2/最大誤差、壓縮權重大小及不支援項目。MXFP8 格式成功不證明原生 FP8 硬體運算，也不是 Tony AMD 數值配方。未載入或改動模型、未匯出算子、不接車輛。結果 `metal/metal-arithmetic-summary.json`，失敗時提供 `metal-arithmetic.log`。未在 M4 實測。停車、拔除 C4、退出 JetLink/HUD。
