@@ -56,3 +56,7 @@ Tony lat2v 使用不同微調 checkpoint 和 AMD 專用 FP8/INT4 cache；不能�
     bash tools/alpamayo-mlx/Run-Alpamayo-Offline.command
 
 也可以將完整本機 segment 路徑作為第一個參數。工具建立獨立 venv，執行單元測試、匯出雙鏡頭資料並進行 Q4 推論，結果留在 ~/Library/Application Support/CarrotMacHUD/Alpamayo-MLX-Offline/run.*。未驗證實體 Mac；首次下載模型與來源需要網路。
+
+## 無行車紀錄的第二階段
+
+`bash tools/alpamayo-mlx/Run-Alpamayo-Offline.command --synthetic-smoke`：兩次純離線張量/API 推論，使用非道路合成色彩圖樣。只保存輸出形狀、有限值檢查、耗時和 Metal 記憶體，不輸出軌跡數值，不宣稱通過真實駕駛精度或控制測試。停車、拔除 C4 並退出 JetLink/HUD 後執行。

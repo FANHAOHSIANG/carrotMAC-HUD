@@ -8,9 +8,14 @@ echo "僅離線研究。請停車、拔除 C4 USB，並退出 Jetlink/HUD。"
 read -r -p "已確認？輸入 OFFLINE 繼續: " confirm
 [[ "$confirm" == OFFLINE ]] || exit 1
 segment=""
+mode=--load-only
 if [[ $# -gt 1 ]]; then echo "Usage: $0 [--load-only|segment]"; exit 2; fi
 if [[ $# -gt 0 ]]; then segment="$1"; fi
-if [[ -z "$segment" || "$segment" == --load-only ]]; then
+if [[ "$segment" == --synthetic-smoke ]]; then
+  mode=--synthetic-smoke
+  segment=""
+  echo "離線合成色彩圖樣推論測試（不是道路影像）"
+elif [[ -z "$segment" || "$segment" == --load-only ]]; then
   segment=""
   echo "無行車資料：只檢查真正 Lat2V 權重載入，不進行軌跡推論。"
 else
@@ -30,8 +35,8 @@ py="$venv/bin/python"
 "$py" -m unittest discover -s tools/alpamayo-mlx -p 'test_*.py' -v
 run="$(mktemp -d "$base/run.XXXXXX")"
 if [[ -z "$segment" ]]; then
-  "$py" tools/alpamayo-mlx/replay.py --offline-bench --load-only --output "$run/results" --lat2v
-  echo "權重載入檢查完成（尚未驗證推論）：$run/results"
+  "$py" tools/alpamayo-mlx/replay.py --offline-bench "$mode" --output "$run/results" --lat2v
+  echo "離線相容性檢查完成（未驗證實車）：$run/results"
   open "$run/results"
   exit 0
 fi

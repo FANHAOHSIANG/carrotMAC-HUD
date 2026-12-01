@@ -90,10 +90,25 @@ def score(xyz, ground):
                 max_forward_m=float(np.abs(err[:,0]).max()),
                 max_lateral_m=float(np.abs(err[:,1]).max()))
 
+def synthetic_input():
+    """Non-road test pattern for tensor/API checks only."""
+    frames = np.empty((10,3,432,768), dtype=np.uint8)
+    y = np.arange(432, dtype=np.uint16)[:,None]
+    x = np.arange(768, dtype=np.uint16)[None,:]
+    for i in range(10):
+        frames[i,0] = (x + 17*i) % 256
+        frames[i,1] = (y + 11*i) % 256
+        frames[i,2] = (x + y + 29*i) % 256
+    return dict(image_frames=frames, camera_indices=np.array([1]*5+[6]*5,dtype=np.int64),
+                absolute_timestamps=np.tile(3000000 + OFFSETS_US,2).astype(np.int64),
+                ego_history_xyz=np.zeros((1,1,20,3),dtype=np.float32),
+                ego_history_rot=np.broadcast_to(np.eye(3,dtype=np.float32),(1,1,20,3,3)).copy())
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--samples", type=Path)
     p.add_argument("--load-only", action="store_true", help="Strictly load and evaluate weights, without any camera or trajectory input")
+    p.add_argument("--synthetic-smoke", action="store_true", help="Offline non-road tensor/API check; no trajectory values exported")
     p.add_argument("--output", type=Path, required=True)
     p.add_argument("--lat2v", action="store_true", help="Try original merged Lat2V BF16 checkpoint using strict MLX loading")
     p.add_argument("--revision", help="Hugging Face exact commit; first run resolves and records current SHA")
@@ -102,10 +117,12 @@ def main():
     a = p.parse_args()
     offline_guard()
     if not 1 <= a.max_samples <= 60: p.error("max-samples must be 1..60")
-    if a.load_only == (a.samples is not None):
-        p.error("Choose exactly one of --load-only or --samples")
-    paths = [] if a.load_only else sorted(a.samples.glob("*.npz"))[:a.max_samples]
-    if not a.load_only and not paths: p.error("No exported NPZ samples")
+    if sum((a.load_only, a.synthetic_smoke, a.samples is not None)) != 1:
+        p.error("Choose exactly one of --load-only, --synthetic-smoke or --samples")
+    if a.synthetic_smoke and not a.lat2v:
+        p.error("--synthetic-smoke requires --lat2v")
+    paths = sorted(a.samples.glob("*.npz"))[:a.max_samples] if a.samples is not None else []
+    if a.samples is not None and not paths: p.error("No exported NPZ samples")
     for path in paths: read_sample(path)
     from huggingface_hub import HfApi, snapshot_download
     from mlx_vlm import load
@@ -143,6 +160,30 @@ def main():
             offline_only=True, inference_tested=False, samples=0)
         (a.output/"summary.json").write_text(json.dumps(summary,indent=2)+"\n")
         print(json.dumps(summary,indent=2), flush=True)
+        return
+    if a.synthetic_smoke:
+        offline_guard()
+        mx.reset_peak_memory()
+        timings = []
+        for i in range(2):
+            start = time.perf_counter()
+            inputs = model.prepare_driving_inputs(synthetic_input(),processor,nav_text="",use_vision_cache=False)
+            pred, rotations, _, extra = model.sample_trajectories(inputs,tokenizer=processor.tokenizer,
+                num_traj_sets=1,num_traj_samples=1, **sampler_options(True))
+            mx.synchronize()
+            result_xyz(pred)
+            if not np.isfinite(np.asarray(rotations)).all():
+                raise ValueError("Nonfinite rotations")
+            timings.append(round((time.perf_counter()-start)*1000,2))
+            print("Synthetic tensor check",i+1,timings[-1],"ms",flush=True)
+        summary = dict(model=model_id,revision=revision,mlx_source=MLX_REV,
+            status="synthetic_smoke_passed", strict_load=True, offline_only=True,
+            synthetic_nonroad_input=True, inference_tested=True, real_driving_samples=0,
+            driving_accuracy_tested=False, control_validated=False,
+            output_shape=[1,1,1,64,3], load_ms=round(load_ms,2),
+            inference_ms=timings, peak_metal_bytes=int(mx.get_peak_memory()),device=platform.machine())
+        (a.output/"summary.json").write_text(json.dumps(summary,indent=2)+"\n")
+        print(json.dumps(summary,indent=2),flush=True)
         return
     metrics = []
     with (a.output/"results.jsonl").open("x",encoding="utf-8") as f:
