@@ -1,9 +1,11 @@
 """Local static-image Qwen-Drive VQA research only; never produces driving instructions."""
+import argparse
 import hashlib
 import importlib.metadata
 import json
 import platform
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -21,11 +23,37 @@ def guard():
         if subprocess.run(["/usr/bin/pgrep","-ix",name],stdout=subprocess.DEVNULL).returncode!=1:
             raise RuntimeError("Quit JetLink and HUD; unplug C4 before testing.")
 
+def select_image(explicit=None):
+    if explicit is not None:
+        return Path(explicit).expanduser()
+    while True:
+        raw=input("請將一張 JPG 或 PNG 從 Finder 拖到此終端機，再按 Enter（輸入 q 取消）：").strip()
+        if raw.lower()=="q":
+            raise SystemExit("Cancelled")
+        if not raw:
+            continue
+        direct=Path(raw).expanduser()
+        if direct.is_file():
+            return direct
+        try:
+            parts=shlex.split(raw)
+        except ValueError:
+            parts=[]
+        if len(parts)==1:
+            candidate=Path(parts[0]).expanduser()
+            if candidate.is_file():
+                return candidate
+        print("找不到圖片，請重新拖入單一檔案。",flush=True)
+
 def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--image",help="Path to one previously saved JPEG/PNG")
+    args=parser.parse_args()
     guard()
     if input("Parked, C4 disconnected, JetLink and HUD closed? Type OFFLINE: ").strip()!="OFFLINE":
         raise SystemExit("Cancelled")
-    path=Path(subprocess.check_output(["/usr/bin/osascript","-e",'POSIX path of (choose file with prompt "Select a previously saved JPEG or PNG image for offline description")'],text=True).strip())
+    path=select_image(args.image)
+    if not path.is_file():raise SystemExit("找不到指定圖片。")
     if path.suffix.lower() not in (".jpg",".jpeg",".png") or path.stat().st_size>25*1024**2:
         raise ValueError("Choose a saved JPEG/PNG under 25 MB")
     from PIL import Image

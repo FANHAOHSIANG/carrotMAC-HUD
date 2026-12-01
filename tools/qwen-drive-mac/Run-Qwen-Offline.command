@@ -12,4 +12,4 @@ if ! "$VENV/bin/python" -c 'import importlib.metadata as m; assert m.version("ml
   "$VENV/bin/python" -m pip install "mlx-vlm==0.6.0" "mlx==0.31.2"
 fi
 "$VENV/bin/python" -m pip check
-"$VENV/bin/python" probe.py
+"$VENV/bin/python" probe.py "$@"
