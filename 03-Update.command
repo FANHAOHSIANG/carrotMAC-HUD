@@ -7,6 +7,14 @@ read -r -p '完成後按 Enter 更新'
 BASE="$HOME/CarrotMacHUD"
 mkdir -p "$BASE/overlay-releases"
 RELEASE="$(mktemp -d "$BASE/overlay-releases/update.XXXXXX")"
-git clone --depth 1 --branch main https://github.com/FANHAOHSIANG/carrotMAC-HUD.git "$RELEASE/overlay"
+git clone --depth 1 --branch test/tony-external-hud-20261130 https://github.com/FANHAOHSIANG/carrotMAC-HUD.git "$RELEASE/overlay"
 "$BASE/carrot/.mac-hud-venv/bin/python" "$RELEASE/overlay/scripts/update_mac.py"
+echo 'JetLink App 更新完成。接著更新同一測試分支的 HUD 顯示。請先不要開啟 JetLink。'
+DEST="$BASE/carrot/openpilot/selfdrive/carrot/cluster"
+if [[ -f "$DEST/hud_style.py" && -f "$DEST/mac_vision_overlay.py" ]]; then
+  "$BASE/carrot/.mac-hud-venv/bin/python" "$RELEASE/overlay/MacVision/install.py" "$DEST"
+else
+  bash "$RELEASE/overlay/Start-IONIQ5-HUD.command"
+fi
+echo 'HUD 更新完成。可重新開啟 JetLink；照片及外觀設定保留。'
 read -r -p '按 Enter 關閉'

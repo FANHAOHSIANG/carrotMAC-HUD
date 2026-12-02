@@ -24,6 +24,20 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install pycapnp==2.1.0
+      - name: Verify pinned JetLink overlay and protocol
+        run: |
+          bash -n 03-Update.command
+          python -m unittest discover -s tests -p test_upstream.py -v
+          python - <<'PY'
+          import json, sys
+          from pathlib import Path
+          sys.path.insert(0, "scripts")
+          from prepare_upstream import prepare
+          root = Path.cwd()
+          pinned = json.loads((root / "versions.json").read_text())
+          actual = prepare(root, Path("/tmp/jetlink-tony-candidate"), pinned["jetlink_revision"])
+          assert actual == pinned, (actual, pinned)
+          PY
       - name: Mac Vision unit tests
         run: python -m unittest discover -s MacVision -v
       - name: Check actual combined helper installation and removal
