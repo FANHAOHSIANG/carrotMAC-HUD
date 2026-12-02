@@ -1,7 +1,7 @@
 """Pure presentation palette contract; no vehicle or graphical runtime."""
 from dataclasses import dataclass
 import unittest
-from hud_style import THEMES, PALETTES, theme_choice, apply_palette, choose_panel, panel_choice, valid_route, fresh, frame_style, speed_scale, sanitized_navigation, transition
+from hud_style import THEMES, PALETTES, theme_choice, apply_palette, choose_panel, panel_choice, valid_route, fresh, frame_style, speed_scale, sanitized_navigation, transition, speed_positions, monitor_columns, map_layout
 from types import SimpleNamespace as N
 
 @dataclass(frozen=True)
@@ -72,6 +72,19 @@ class PanelTests(unittest.TestCase):
         self.assertEqual(a,0.)
         p, a = transition(p,2,102.)
         self.assertEqual(a,1.)
+    def test_layouts_fit_native_panels(self):
+        native=(85.,351.,249.,339.)
+        self.assertEqual(speed_positions("original",18,295,304,113.6,native),(*native,1.))
+        self.assertEqual(len({speed_positions(t,18,295,304,113.6,native) for t in PALETTES}),6)
+        for name in THEMES:
+            sx,sy,cx,cy,scale=speed_positions(name,18,295,304,113.6,native)
+            self.assertTrue(18<sx<151 and 210<cx<322)
+            dx,dw,hx,hw=monitor_columns(name,1124,792)
+            self.assertTrue(dx+dw<=hx or hx+hw<=dx)
+            self.assertTrue(min(dx,hx)>=1124 and max(dx+dw,hx+hw)<=1916)
+            layout=map_layout(name,1136,768,480)
+            x,y,w,h=layout["rect"]
+            self.assertTrue(x>=1136 and x+w<=1904 and y>=0 and y+h<=480)
     def test_stale_map(self):
         @dataclass(frozen=True)
         class State:

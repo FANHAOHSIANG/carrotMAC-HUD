@@ -46,6 +46,55 @@ def transition(previous, mode, now, duration=.24):
     phase = max(0., min(1., 1.-(now-started)/duration))
     return (mode, started), phase*phase
 
+# Layout coordinates are normalized within existing native panels.
+# Keep all other vehicle status widgets and warning geometry at their native positions.
+SPEED_LAYOUTS = {
+    "ar": (.22, .46, .80, .36, 1.00),
+    "oem": (.22, .51, .76, .39, .96),
+    "minimal": (.22, .52, .80, .45, 1.02),
+    "tesla": (.22, .46, .77, .39, .92),
+    "bmw": (.22, .54, .79, .34, 1.04),
+    "hyundai": (.22, .48, .76, .42, .98),
+}
+
+def speed_positions(choice, x, y, w, h, native):
+    if choice not in SPEED_LAYOUTS:
+        return (*native, 1.)
+    sx, sy, cx, cy, scale = SPEED_LAYOUTS[choice]
+    return x+w*sx, y+h*sy, x+w*cx, y+h*cy, scale
+
+def monitor_columns(choice, panel_x, panel_w):
+    # Preserve native column widths (including CPU cores / health widgets).
+    detail_w=474.
+    health_w=panel_w-32.-10.-detail_w
+    if choice in ("tesla","bmw","hyundai"):
+        health_x=panel_x+16.
+        detail_x=health_x+health_w+10.
+    else:
+        detail_x=panel_x+16.
+        health_x=detail_x+detail_w+10.
+    return detail_x,detail_w,health_x,health_w
+
+def map_layout(choice, x, width, height):
+    # Header locations are separate from map content; no fake route geometry.
+    if choice in ("ar","bmw"):
+        # Dedicated vertical instruction area, larger distance and a map to its right.
+        return dict(title=(x+18.,22.), text=(x+18.,106.), distance=(x+18.,64.),
+                    text_w=200., dist_size=37., dist_anchor="left",
+                    rect=(x+236.,40.,width-252.,height-72.))
+    if choice in ("tesla","hyundai"):
+        # Horizontal map above a bottom navigation strip.
+        return dict(title=(x+20.,22.),text=(x+20.,height-80.),distance=(x+width-22.,height-80.),
+                    text_w=width-235.,dist_size=33.,dist_anchor="right",
+                    rect=(x+16.,48.,width-32.,height-154.))
+    if choice == "minimal":
+        return dict(title=(x+20.,22.),text=(x+20.,52.),distance=(x+width-22.,52.),
+                    text_w=width-235.,dist_size=38.,dist_anchor="right",
+                    rect=(x+16.,88.,width-32.,height-116.))
+    return dict(title=(x+20.,22.),text=(x+20.,51.),distance=(x+width-22.,58.),
+                text_w=width-240.,dist_size=30.,dist_anchor="right",
+                rect=(x+16.,94.,width-32.,height-132.))
+
 def panel_choice(data):
     mode = data.get("hud_panel")
     return mode if isinstance(mode, str) and mode in PANEL_MODES else ("legacy" if theme_choice(data) == "original" else "auto")

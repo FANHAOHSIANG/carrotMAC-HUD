@@ -90,6 +90,13 @@ try:
     # Check actual screenshot diversity; no generated concept art.
     monitor_hashes = {hashlib.sha256((out/(theme+"-monitor.png")).read_bytes()).hexdigest() for theme in style.THEMES}
     assert len(monitor_hashes)==len(style.THEMES), "Theme captures identical"
+    # Contact sheets are actual native renderer output, not concept images.
+    for mode in ("monitor","navigation"):
+        sheet=Image.new("RGB",(1920,462*len(style.THEMES)))
+        for i,theme in enumerate(style.THEMES):
+            with Image.open(out/(theme+"-"+mode+".png")) as im:
+                sheet.paste(im,(0,462*i))
+        sheet.save(out/("all-"+mode+".png"),optimize=True)
     (out/"verification.json").write_text(json.dumps({"offline":True,"size":[1920,462],"switch_checks":checks,
         "distinct_monitor_images":len(monitor_hashes),"images":sorted(p.name for p in out.glob("*.png")),
         "note":"synthetic navigation and car state; system monitor may show runner-local metrics; not Mac or vehicle validation"},indent=2))

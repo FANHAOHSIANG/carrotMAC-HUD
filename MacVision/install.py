@@ -165,6 +165,26 @@ HOOKS = (
     *CAMERA_HOOKS,
 )
 
+# Layout hooks are a second reversible layer on top of the existing appearance hooks.
+LAYOUT_HOOKS = (
+    ("    def _draw_speed_panel_bg(self) -> None:\n",
+     "    def _draw_mac_speed_shell(self, choice: str) -> None:\n        from hud_style import FRAMES\n        theme = self._current_theme()\n        x,y,w,h = SPEED_PANEL_X,SPEED_PANEL_Y,SPEED_PANEL_W,SPEED_PANEL_H\n        radius,border,accent,_ = FRAMES[choice]\n        def line(ax,ay,bx,by,thick=1.5,alpha=210):\n            rl.draw_line_ex(rl.Vector2(x+w*ax,y+h*ay),rl.Vector2(x+w*bx,y+h*by),\n                            thick,rl_color(accent,alpha))\n        if choice == \"minimal\":\n            # No bounding card: one fine divider, no visual clutter.\n            line(.58,.14,.58,.87,1.,130)\n            return\n        if choice == \"bmw\":\n            # Angular performance frame, with generous negative space around the text.\n            self._rounded_rect(x,y,w,h,4.,theme.panel_bg,None,0.)\n            for ax,ay,bx,by in ((0,.25,.08,.04),(.08,.04,.48,.04),(0,.25,0,.73),(0,.73,.08,.96),(.08,.96,.55,.96),(.99,.25,.93,.04),(.99,.25,.99,.78)):\n                line(ax,ay,bx,by,3.)\n            line(.06,.22,.12,.07,6.,105)\n        elif choice == \"ar\":\n            self._rounded_rect(x,y,w,h,10.,theme.panel_bg,None,0.)\n            for a in ((0,0,.25,0),(0,0,0,.28),(1,0,.75,0),(1,0,1,.28),(0,1,.25,1),(0,1,0,.72),(1,1,.75,1),(1,1,1,.72)):\n                line(*a,2.5)\n            line(.02,.96,.56,.96,6.,55)\n        elif choice == \"tesla\":\n            self._rounded_rect(x,y,w*.57,h,18.,theme.panel_bg,None,0.)\n            self._rounded_rect(x+w*.61,y,w*.39,h,18.,theme.gauge_bg,theme.faint,1.)\n        elif choice == \"hyundai\":\n            self._rounded_rect(x,y,w,h,24.,theme.panel_bg,None,0.)\n            for i in range(3):\n                yy=.04+i*.035\n                line(.02,yy+.12,.14,yy,2.,120-i*30)\n                line(.14,yy,.96,yy,2.,120-i*30)\n            line(.03,.97,.97,.97,2.,125)\n        else:\n            self._rounded_rect(x,y,w,h,radius,theme.panel_bg,accent,border)\n            line(.59,.13,.59,.85,1.,100)\n\n    def _draw_speed_panel_bg(self) -> None:\n"),
+    ("            radius, border, outline = frame_style(HUD_THEME, 12., 1., theme.faint)\n            self._rounded_rect(SPEED_PANEL_X, SPEED_PANEL_Y, SPEED_PANEL_W, SPEED_PANEL_H,\n                               radius, theme.panel_bg, outline, border)\n            return\n",
+     "            self._draw_mac_speed_shell(HUD_THEME)\n            return\n"),
+    ("        from hud_style import HUD_THEME, speed_scale\n        speed_font_size *= speed_scale(HUD_THEME)\n",
+     "        from hud_style import HUD_THEME, speed_positions\n        speed_x, speed_y, cruise_x, cruise_y, scale = speed_positions(HUD_THEME, SPEED_PANEL_X, SPEED_PANEL_Y, SPEED_PANEL_W, SPEED_PANEL_H, (SPEED_VALUE_CENTER_X,SPEED_VALUE_CENTER_Y,CRUISE_SET_SPEED_CENTER_X,CRUISE_SPEED_CENTER_Y))\n        speed_font_size *= scale\n"),
+    ("            speed_text,\n            SPEED_VALUE_CENTER_X,\n            SPEED_VALUE_CENTER_Y,\n            speed_font_size,\n",
+     "            speed_text,\n            speed_x,\n            speed_y,\n            speed_font_size,\n"),
+    ("            cruise_text,\n            CRUISE_SET_SPEED_CENTER_X,\n            CRUISE_SPEED_CENTER_Y,\n            CRUISE_SET_SPEED_FONT_SIZE,\n",
+     "            cruise_text,\n            cruise_x,\n            cruise_y,\n            CRUISE_SET_SPEED_FONT_SIZE,\n"),
+    ("        radius, border, outline = frame_style(HUD_THEME, 12.0, 1.5, theme.faint)\n        self._rounded_rect(panel_x, panel_y, panel_w, panel_h, radius, theme.panel_bg, outline, border)\n",
+     "        radius, border, outline = frame_style(HUD_THEME, 12.0, 1.5, theme.faint)\n        from hud_style import monitor_columns\n        if HUD_THEME != \"original\":\n            detail_x, detail_w, health_x, health_w = monitor_columns(HUD_THEME, panel_x, panel_w)\n        self._rounded_rect(panel_x, panel_y, panel_w, panel_h, radius, theme.panel_bg, outline, border)\n"),
+    ("        map_rect = rl.Rectangle(x + 16.0, 94.0, width - 32.0, DESIGN_HEIGHT - 132.0)\n        title = self._draw_navigation_map_content(state.navi_live, state.navi_dashboard, map_rect)\n        self._draw_text(title, x + 20.0, 22.0, 18.0, BLUE_SOFT)\n",
+     "        from hud_style import map_layout\n        layout = map_layout(HUD_THEME, x, width, DESIGN_HEIGHT)\n        map_rect = rl.Rectangle(*layout[\"rect\"])\n        title = self._draw_navigation_map_content(state.navi_live, state.navi_dashboard, map_rect)\n        self._draw_text(title, *layout[\"title\"], 18.0, BLUE_SOFT)\n"),
+    ("            self._draw_text(self._ellipsize_text(wording, 24.0, width - 240.0),\n                            x + 20.0, 51.0, 24.0, theme.text)\n            self._draw_text(self._format_navi_distance(guidance.distance_m),\n                            x + width - 22.0, 58.0, 30.0, theme.text, anchor=\"right\")\n",
+     "            self._draw_text(self._ellipsize_text(wording, 24.0, layout[\"text_w\"]),\n                            *layout[\"text\"], 24.0, theme.text)\n            self._draw_text(self._format_navi_distance(guidance.distance_m),\n                            *layout[\"distance\"], layout[\"dist_size\"], theme.text, anchor=layout[\"dist_anchor\"])\n"),
+)
+
 # RemoteRoadCamera remembers its texture only after uploading the JPEG. Extend
 # its actual cache key for either known receiver revision, retaining the
 # receiver's original line for exact rollback. Other backends keep their legend.
@@ -244,6 +264,8 @@ def install(dest, remove):
             '            draw_mac_vision(self, state, scene.scene_shift_x_m, EGO_FORWARD_M, scene.vehicles[1:])\n', '')
         marker, installed = LEGACY_CAR_MARKER
         source = source.replace(installed, marker)
+        for before, after in reversed(LAYOUT_HOOKS):
+            source = source.replace(after, before)
         for before, after in HOOKS:
             source = source.replace(after, before)
         renderer.write_text(source)
@@ -274,6 +296,10 @@ def install(dest, remove):
             for before, after in HOOKS:
                 if source.count(before) != 1:
                     raise ValueError("HUD 版本不符，找不到唯一的繪圖位置：" + before.strip())
+                source = source.replace(before, after)
+            for before, after in LAYOUT_HOOKS:
+                if source.count(before) != 1:
+                    raise ValueError("HUD layout hook missing or ambiguous: " + before.strip())
                 source = source.replace(before, after)
             for name in MODULES:
                 writes[name] = (SRC / name).read_bytes()
