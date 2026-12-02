@@ -198,6 +198,23 @@ ART_HOOKS = (
      "    def _draw_mode7_map_card(self, state: ClusterUiState) -> None:\n        from hud_style import HUD_THEME\n        if HUD_THEME in (\"ar\",\"oem\",\"tesla\",\"bmw\",\"hyundai\"):\n            self._draw_mac_route_card(state, HUD_THEME)\n            return\n        theme = self._current_theme()\n"),
 )
 
+FINISH_HOOKS = (
+    ("    def _mac_road_material(self, scene: ClusterScene, state: ClusterUiState, theme: ClusterTheme) -> ClusterScene:\n",
+     "    def _draw_mac_road_material(self, strip: MeshStrip) -> None:\n        from hud_style import road_fade_ranges\n        # Preserve original points and make the ends of the shaded span less abrupt.\n        n=min(len(strip.left),len(strip.right))\n        for a,b,alpha in road_fade_ranges(n):\n            self._draw_strip(replace(strip,left=strip.left[a:b],right=strip.right[a:b],\n                                     color=(*strip.color[:3],round(strip.color[3]*alpha))))\n\n    def _mac_road_material(self, scene: ClusterScene, state: ClusterUiState, theme: ClusterTheme) -> ClusterScene:\n"),
+    ("            self._draw_strip(scene.road_surface)\n            for strip in scene.highlight_lanes:\n",
+     "            self._draw_mac_road_material(scene.road_surface)\n            for strip in scene.highlight_lanes:\n"),
+    ("        x=px+40.; y=36.; w=NAVI_LIVE_PANEL_W-80.; h=DESIGN_HEIGHT-72.\n",
+     "        from hud_style import compact_route_box\n        x,y,w,h=compact_route_box(choice,px,NAVI_LIVE_PANEL_W,DESIGN_HEIGHT)\n"),
+    ("        self._rounded_rect(x,y,w,h, radius+5.,theme.panel_bg,accent,border)\n        rl.draw_line_ex(rl.Vector2(x+20.,y+98.),rl.Vector2(x+w-20.,y+98.),1.,rl_color(accent,120))\n",
+     "        if choice == \"minimal\":\n            rl.draw_line_ex(rl.Vector2(x,y),rl.Vector2(x,y+h),1.5,rl_color(accent,150))\n        else:\n            self._rounded_rect(x,y,w,h,radius+5.,(*theme.panel_bg[:3],230),accent,border)\n        rl.draw_line_ex(rl.Vector2(x+20.,y+98.),rl.Vector2(x+w-20.,y+98.),1.,rl_color(accent,120))\n"),
+    ("        if HUD_THEME in (\"ar\",\"oem\",\"tesla\",\"bmw\",\"hyundai\"):\n            self._draw_mac_route_card(state, HUD_THEME)\n",
+     "        if HUD_THEME in (\"ar\",\"oem\",\"minimal\",\"tesla\",\"bmw\",\"hyundai\"):\n            self._draw_mac_route_card(state, HUD_THEME)\n"),
+    ("        self._draw_driving_mode_indicator(state)\n        self._draw_model_traffic_state(state.traffic_state)\n",
+     "        if HUD_THEME != \"original\":\n            self._draw_text(\"km/h\" if self.is_metric else \"mph\", speed_x,\n                            SPEED_PANEL_Y+SPEED_PANEL_H+11.,16.,theme.text,anchor=\"center\")\n        self._draw_driving_mode_indicator(state)\n        self._draw_model_traffic_state(state.traffic_state)\n"),
+    ("    def _font_candidates(self) -> list[Path]:\n        return [\n",
+     "    def _font_candidates(self) -> list[Path]:\n        # Prefer an installed CJK-capable face in Traditional Chinese mode.\n        # Do not package or redistribute system fonts.\n        cjk = [\n            Path(\"/System/Library/Fonts/PingFang.ttc\"),\n            Path(\"/System/Library/Fonts/Supplemental/Songti.ttc\"),\n            Path(\"/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc\"),\n            Path(\"/Library/Fonts/NotoSansCJKtc-Regular.otf\"),\n            Path.home() / \"Library/Fonts/NotoSansCJKtc-Regular.otf\",\n        ] if self.language == CLUSTER_LANGUAGE_ZH_TW else []\n        return cjk + [\n"),
+)
+
 # RemoteRoadCamera remembers its texture only after uploading the JPEG. Extend
 # its actual cache key for either known receiver revision, retaining the
 # receiver's original line for exact rollback. Other backends keep their legend.
@@ -277,6 +294,8 @@ def install(dest, remove):
             '            draw_mac_vision(self, state, scene.scene_shift_x_m, EGO_FORWARD_M, scene.vehicles[1:])\n', '')
         marker, installed = LEGACY_CAR_MARKER
         source = source.replace(installed, marker)
+        for before, after in reversed(FINISH_HOOKS):
+            source = source.replace(after, before)
         for before, after in reversed(ART_HOOKS):
             source = source.replace(after, before)
         for before, after in reversed(LAYOUT_HOOKS):
@@ -319,6 +338,10 @@ def install(dest, remove):
             for before, after in ART_HOOKS:
                 if source.count(before) != 1:
                     raise ValueError("HUD art hook missing or ambiguous: " + before.strip())
+                source = source.replace(before, after)
+            for before, after in FINISH_HOOKS:
+                if source.count(before) != 1:
+                    raise ValueError("HUD finish hook missing or ambiguous: " + before.strip())
                 source = source.replace(before, after)
             for name in MODULES:
                 writes[name] = (SRC / name).read_bytes()

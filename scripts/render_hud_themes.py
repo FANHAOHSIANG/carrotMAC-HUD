@@ -97,6 +97,13 @@ try:
     n=replace(n,speed=replace(n.speed,section_active=True,section_speed_limit_kph=50,section_remaining_distance_m=1200.))
     still("ar-section.png",replace(state,navi_live=n))
     style.HUD_PANEL="navigation"
+    still("ar-no-route.png",replace(state,navi_live=None))
+    # Every individual screenshot must match the physical target panel.
+    for file in out.glob("*.png"):
+        with Image.open(file) as im:
+            assert im.size==(1920,462), (file.name,im.size)
+
+    style.HUD_PANEL="navigation"
     assert renderer._effective_screen_mode(state)==MAP_CARD
     still("ar-no-route.png",replace(state,navi_live=None))
     style.HUD_PANEL="monitor"

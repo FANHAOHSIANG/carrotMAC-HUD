@@ -1,7 +1,7 @@
 """Pure presentation palette contract; no vehicle or graphical runtime."""
 from dataclasses import dataclass
 import unittest
-from hud_style import THEMES, PALETTES, theme_choice, apply_palette, choose_panel, panel_choice, valid_route, fresh, frame_style, speed_scale, sanitized_navigation, transition, speed_positions, monitor_columns, map_layout, scene_art
+from hud_style import THEMES, PALETTES, theme_choice, apply_palette, choose_panel, panel_choice, valid_route, fresh, frame_style, speed_scale, sanitized_navigation, transition, speed_positions, monitor_columns, map_layout, scene_art, road_fade_ranges, compact_route_box
 from types import SimpleNamespace as N
 
 @dataclass(frozen=True)
@@ -89,6 +89,21 @@ class PanelTests(unittest.TestCase):
         self.assertIsNone(scene_art("original"))
         self.assertEqual(len({scene_art(t) for t in PALETTES}),6)
         self.assertEqual(scene_art("minimal")[0],(0,0,0))
+    def test_fade_never_extends_observed_surface(self):
+        for n in (0,1,2,8,9,49,100):
+            rows=road_fade_ranges(n)
+            if n<2:
+                self.assertEqual(rows,())
+                continue
+            self.assertEqual(rows[0][0],0)
+            self.assertEqual(rows[-1][1],n)
+            self.assertTrue(all(0<=a<b<=n and 0<=opacity<=1 for a,b,opacity in rows))
+            self.assertTrue(all(a[1]-1==b[0] for a,b in zip(rows,rows[1:])))
+    def test_compact_route_box(self):
+        for name in PALETTES:
+            x,y,w,h=compact_route_box(name,1124.,792.,480.)
+            self.assertTrue(1124<=x<x+w<=1916 and 0<y<y+h<480)
+            self.assertLess(w,600)
     def test_stale_map(self):
         @dataclass(frozen=True)
         class State:

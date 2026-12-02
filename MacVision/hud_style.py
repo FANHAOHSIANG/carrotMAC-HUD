@@ -105,6 +105,24 @@ SCENE_ART = {
     "hyundai": ((5,15,23),(28,53,65),(95,193,207)),
 }
 
+def road_fade_ranges(count):
+    """Fade at both observed boundaries, never add or extend geometry."""
+    if count<2:
+        return ()
+    segments=count-1
+    if segments<8:
+        return ((0,count,.45),)
+    edge=max(1,segments//8)
+    cuts=(0,edge,2*edge,segments-2*edge,segments-edge,segments)
+    return tuple((a,b+1,opacity) for a,b,opacity in
+                 zip(cuts,cuts[1:],(.18,.52,1.,.52,.18)) if a<b)
+
+def compact_route_box(choice, panel_x, panel_w, height):
+    # A compact navigation card occupies the same reserved information region.
+    width=min(panel_w-40.,560. if choice in ("ar","bmw") else 520.)
+    card_h=min(height-48.,330. if choice in ("ar","bmw") else 310.)
+    return panel_x+panel_w-width-22., (height-card_h)*.5, width, card_h
+
 def scene_art(choice):
     return SCENE_ART.get(choice)
 
