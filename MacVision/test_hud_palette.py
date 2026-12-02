@@ -1,7 +1,7 @@
 """Pure presentation palette contract; no vehicle or graphical runtime."""
 from dataclasses import dataclass
 import unittest
-from hud_style import THEMES, PALETTES, theme_choice, apply_palette, choose_panel, panel_choice, valid_route, fresh, frame_style, speed_scale, sanitized_navigation, transition, speed_positions, monitor_columns, map_layout, scene_art, road_fade_ranges, compact_route_box, ambient_color, surface_vertex_color, scene_center_shift, road_material_spec, material_vertex, card_spec, ribbon_bands, ribbon_color, reference_scene, reference_speed, reference_card, path_art_opacity, guide_art, arrow_spans, ar_grid_segments
+from hud_style import THEMES, PALETTES, theme_choice, apply_palette, choose_panel, panel_choice, valid_route, fresh, frame_style, speed_scale, sanitized_navigation, transition, speed_positions, monitor_columns, map_layout, scene_art, road_fade_ranges, compact_route_box, ambient_color, surface_vertex_color, scene_center_shift, road_material_spec, material_vertex, card_spec, ribbon_bands, ribbon_color, reference_scene, reference_speed, reference_card, path_art_opacity, guide_art, arrow_spans, ar_grid_segments, visible_arrow_spans, photo_box, background_opacity
 from types import SimpleNamespace as N
 
 @dataclass(frozen=True)
@@ -187,6 +187,23 @@ class PanelTests(unittest.TestCase):
             self.assertTrue(all(0<=v<=1 for v in (a,b,c,d)))
             self.assertTrue(max(a,c)<=.31 or min(a,c)>=.69)
             self.assertTrue(0<alpha<=55)
+    def test_adaptive_guide(self):
+        for end in (5.,8.,12.,18.,30.,80.):
+            spans=visible_arrow_spans(4.,end,4.18)
+            self.assertLessEqual(len(spans),3)
+            self.assertTrue(all(5.08<=a<b<=end-.65 for a,b in spans))
+        self.assertEqual(visible_arrow_spans(4.,5.,4.18),())
+        self.assertEqual(len(visible_arrow_spans(4.,12.,4.18)),1)
+        self.assertEqual(len(visible_arrow_spans(4.,80.,4.18)),3)
+        self.assertEqual(visible_arrow_spans(4.,float("nan"),4.18),())
+    def test_photo_safe_zone(self):
+        for iw,ih in ((1024,576),(600,1200),(1280,720)):
+            x,y,w,h=photo_box(1920,462,iw,ih)
+            self.assertTrue(0<=x<x+w<480 and 0<=y<y+h<=462)
+        self.assertIsNone(photo_box(0,462,1024,576))
+        self.assertEqual(background_opacity({}),14)
+        self.assertEqual(background_opacity({"hyundai_background_opacity":18}),18)
+        self.assertEqual(background_opacity({"hyundai_background_opacity":100}),14)
     def test_stale_map(self):
         @dataclass(frozen=True)
         class State:

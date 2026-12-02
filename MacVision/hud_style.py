@@ -298,6 +298,40 @@ GUIDE_ART = {
 def guide_art(choice):
     return GUIDE_ART.get(choice)
 
+def visible_arrow_spans(start,end,ego_front):
+    """Decorative chevrons fit ahead of ego, within the existing path only."""
+    import math
+    if not all(math.isfinite(v) for v in (start,end,ego_front)):
+        return ()
+    a=max(start+.35,ego_front+.9)
+    b=end-.65
+    length=b-a
+    if length<1.65:
+        return ()
+    count=min(3,max(1,int(length/4.2)))
+    step=length/(count+1.)
+    size=min(2.5,max(1.1,step*.72))
+    return tuple((a+step*(i+1)-size*.5,a+step*(i+1)+size*.5)
+                 for i in range(count)
+                 if a<=a+step*(i+1)-size*.5 and a+step*(i+1)+size*.5<=b)
+
+def background_opacity(data):
+    value=data.get("hyundai_background_opacity",14)
+    return value if type(value) is int and 0<=value<=18 else 14
+
+def photo_box(width,height,iw,ih):
+    """Fit decorative image in left instrument region, never central road."""
+    if min(width,height,iw,ih)<=0:
+        return None
+    w=min(width*.215,height*1.05)
+    h=w*ih/iw
+    if h>height*.74:
+        h=height*.74
+        w=h*iw/ih
+    return (width*.014,(height-h)*.5,w,h)
+
+PHOTO_PATH=CONFIG.parent/"hyundai-background.png"
+
 def arrow_spans(start,end):
     """Return up to three decorative spans strictly inside native path extent."""
     import math
@@ -417,6 +451,8 @@ def load():
 STYLE, SHOW_ARROWS, SHOW_LIMIT = load()
 HUD_THEME = theme_choice(read_config())
 HUD_PANEL = panel_choice(read_config())
+PHOTO_ENABLED = read_config().get('hyundai_background') is True
+PHOTO_OPACITY = background_opacity(read_config())
 
 
 if __name__ == "__main__":

@@ -288,6 +288,23 @@ GUIDE_ART_HOOKS = (
      "        if HUD_THEME == \"ar\":\n            from hud_style import ar_grid_segments\n            # Clearly screen-space background decoration, not buildings,\n            # barriers or projected sensor objects. Keep the center uncluttered.\n            for ax,ay,bx,by,alpha in ar_grid_segments():\n                line(ax,ay,bx,by,1.,alpha)\n            for j in range(5):\n"),
 )
 
+LOCAL_APPEARANCE_HOOKS = (
+    ("    def _draw_mac_guide_chevrons(self,strip: MeshStrip,choice: str) -> None:\n",
+     "    def _draw_mac_hyundai_photo(self,w,h) -> None:\n        from hud_style import PHOTO_ENABLED,PHOTO_OPACITY,PHOTO_PATH,photo_box\n        if not PHOTO_ENABLED or not PHOTO_OPACITY:\n            return\n        if not getattr(self,\"_mac_photo_attempted\",False):\n            self._mac_photo_attempted=True\n            try:\n                if PHOTO_PATH.is_file():\n                    texture=rl.load_texture(str(PHOTO_PATH))\n                    if texture.id and texture.width>0 and texture.height>0:\n                        self._mac_photo_texture=texture\n            except (OSError,ValueError,RuntimeError):\n                pass\n        tex=getattr(self,\"_mac_photo_texture\",None)\n        if tex is None:\n            return\n        box=photo_box(w,h,tex.width,tex.height)\n        if box is not None:\n            rl.draw_texture_pro(tex,rl.Rectangle(0,0,tex.width,tex.height),\n                                rl.Rectangle(*box),rl.Vector2(0,0),0.,\n                                rl_color((150,174,192),round(255*PHOTO_OPACITY/100.)))\n\n    def _draw_mac_guide_chevrons(self,strip: MeshStrip,choice: str) -> None:\n"),
+    ("        from hud_style import guide_art,arrow_spans\n",
+     "        from hud_style import guide_art,visible_arrow_spans\n"),
+    ("                for near,far in arrow_spans(ys[0],ys[-1]):\n",
+     "                for near,far in visible_arrow_spans(ys[0],ys[-1],EGO_FORWARD_M):\n"),
+    ("            alpha=path_art_opacity(choice,u,i/(n-1))\n",
+     "            alpha=path_art_opacity(choice,u,i/(n-1))\n            if .19<=u<=.81 and 0<i<n-1:\n                alpha=min(235,round(alpha*1.24))\n"),
+    ("            self._draw_mac_theme_surface(scene.road_surface)\n            from hud_style import HUD_THEME\n            if self._mac_reference_layout(state) and len(state.model_path)>=2:\n",
+     "            self._draw_mac_theme_surface(scene.road_surface)\n            from hud_style import HUD_THEME,valid_route\n            if (self._mac_reference_layout(state) and len(state.model_path)>=2\n                    and valid_route(state.navi_live,time.monotonic())):\n"),
+    ("        elif HUD_THEME == \"hyundai\":\n            # Sample smooth bezel curves; no road or hazard semantics.\n",
+     "        elif HUD_THEME == \"hyundai\":\n            if self._mac_reference_layout(state):\n                self._draw_mac_hyundai_photo(w,h)\n            # Sample smooth bezel curves; no road or hazard semantics.\n"),
+    ("        self.release_nv12_dmabuf_output()\n        if self._capture_target is not None:\n",
+     "        self.release_nv12_dmabuf_output()\n        mac_photo=getattr(self,\"_mac_photo_texture\",None)\n        if mac_photo is not None:\n            rl.unload_texture(mac_photo)\n            self._mac_photo_texture=None\n        self._mac_photo_attempted=False\n        if self._capture_target is not None:\n"),
+)
+
 # RemoteRoadCamera remembers its texture only after uploading the JPEG. Extend
 # its actual cache key for either known receiver revision, retaining the
 # receiver's original line for exact rollback. Other backends keep their legend.
@@ -367,6 +384,8 @@ def install(dest, remove):
             '            draw_mac_vision(self, state, scene.scene_shift_x_m, EGO_FORWARD_M, scene.vehicles[1:])\n', '')
         marker, installed = LEGACY_CAR_MARKER
         source = source.replace(installed, marker)
+        for before, after in reversed(LOCAL_APPEARANCE_HOOKS):
+            source = source.replace(after, before)
         for before, after in reversed(GUIDE_ART_HOOKS):
             source = source.replace(after, before)
         for before, after in reversed(REFERENCE_HOOKS):
@@ -445,6 +464,10 @@ def install(dest, remove):
             for before, after in GUIDE_ART_HOOKS:
                 if source.count(before) != 1:
                     raise ValueError("HUD guide art hook missing or ambiguous: " + before.strip())
+                source = source.replace(before, after)
+            for before, after in LOCAL_APPEARANCE_HOOKS:
+                if source.count(before) != 1:
+                    raise ValueError("HUD local appearance hook missing or ambiguous: " + before.strip())
                 source = source.replace(before, after)
             for name in MODULES:
                 writes[name] = (SRC / name).read_bytes()

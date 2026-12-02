@@ -123,6 +123,24 @@ try:
         style.HUD_THEME=theme
         style.HUD_PANEL="auto"
         still(theme+"-missing-model-path.png",replace(state,model_path=(),navi_live=nav()))
+    # Guide spacing across explicit synthetic lead distances.
+    style.HUD_THEME="ar"
+    style.HUD_PANEL="auto"
+    for distance in (9.,18.,48.):
+        lead=DetectedVehicle('L1',distance,0.,source='radarState',primary=True,absolute_speed_kph=68.)
+        still("ar-lead-"+str(int(distance))+".png",replace(state,detected_vehicles=(lead,),navi_live=nav()))
+    # Local image fixture uses generated abstract color blocks, not a published
+    # copy of the user's photograph; exercises texture compositing and cleanup.
+    style.HUD_THEME="hyundai"
+    style.PHOTO_PATH=out/"photo-fixture.png"
+    Image.new("RGB",(1024,576),(140,170,190)).save(style.PHOTO_PATH)
+    style.PHOTO_ENABLED=True
+    style.PHOTO_OPACITY=14
+    still("hyundai-photo-test.png",replace(state,navi_live=nav()))
+    assert getattr(renderer,"_mac_photo_texture",None) is not None
+    style.PHOTO_ENABLED=False
+    style.PHOTO_PATH.unlink()
+    style.HUD_THEME="ar"
     # Every individual screenshot must match the physical target panel.
     for file in out.glob("*.png"):
         with Image.open(file) as im:
