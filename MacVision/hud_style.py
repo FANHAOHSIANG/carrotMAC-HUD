@@ -557,6 +557,12 @@ def load():
 
 
 STYLE, SHOW_ARROWS, SHOW_LIMIT = load()
+_motion = read_config()
+MOTION_OPTIONS = dict(level=_motion.get("motion_level","off"),
+                      motion=_motion.get("motion_accel",True) is True,
+                      turn=_motion.get("motion_turn",True) is True,
+                      hazard=_motion.get("motion_hazard",True) is True,
+                      night=_motion.get("motion_night",True) is True)
 HUD_THEME = theme_choice(read_config())
 HUD_PANEL = panel_choice(read_config())
 PHOTO_ENABLED = read_config().get('hyundai_background') is True

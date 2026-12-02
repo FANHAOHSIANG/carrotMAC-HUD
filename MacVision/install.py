@@ -10,7 +10,7 @@ SRC = Path(__file__).resolve().parent
 REL = Path("openpilot/selfdrive/carrot/cluster")
 FILES = ("cluster_models.py", "cluster_live.py", "cluster_renderer.py", "cluster_scene.py", "cluster_route_replay.py")
 MODULES = ("hud_style.py", "ioniq5_model.py", "mac_vision_overlay.py", "hud_road_edges.py",
-           "hud_object_icons.py", "mac_vision_icons.py")
+           "hud_object_icons.py", "mac_vision_icons.py", "hud_motion_art.py")
 LOOP = "            for vehicle in scene.vehicles:\n"
 LEGACY_MODEL_LOOP = """            if scene.vehicles:
                 from ioniq5_model import draw as draw_ioniq5
@@ -334,6 +334,11 @@ POLISH_HOOKS += (
      "        from hud_style import FRAMES\n        if HUD_THEME in FRAMES:\n            if self._mac_reference_layout(state) and self._draw_mac_reference_route(state,HUD_THEME):\n"),
     ("        self._rounded_rect(panel_x, panel_y, panel_w, panel_h, radius, theme.panel_bg, outline, border)\n",
      "        self._rounded_rect(panel_x, panel_y, panel_w, panel_h, radius, theme.panel_bg, outline, border)\n        from hud_style import NEW_THEMES\n        if HUD_THEME in NEW_THEMES:\n            # Non-semantic top and side trim; preserve every existing status value.\n            a = min(136., panel_w*.2)\n            rl.draw_line_ex(rl.Vector2(panel_x+16.,panel_y+3.),rl.Vector2(panel_x+16.+a,panel_y+3.),3.,rl_color(outline,210))\n            rl.draw_line_ex(rl.Vector2(panel_x+3.,panel_y+18.),rl.Vector2(panel_x+3.,panel_y+panel_h-18.),2.,rl_color(outline,105))\n"),
+)
+
+POLISH_HOOKS += (
+    ("        self._profile_add(\"hud.push_scale\", profile_stage)\n        try:\n            screen_mode = self._effective_screen_mode(state)\n",
+     "        self._profile_add(\"hud.push_scale\", profile_stage)\n        try:\n            screen_mode = self._effective_screen_mode(state)\n            from hud_style import HUD_THEME, MOTION_OPTIONS\n            if HUD_THEME in (\"ar\", \"technology\") and screen_mode in (CLUSTER_SCREEN_MODE_DEFAULT, CLUSTER_SCREEN_MODE_DEBUG_SYSTEM, CLUSTER_SCREEN_MODE_MAP_CARD):\n                from hud_motion_art import draw as draw_motion_art\n                draw_motion_art(rl,state,signal_lights,DESIGN_WIDTH,DESIGN_HEIGHT,**MOTION_OPTIONS)\n"),
 )
 
 # RemoteRoadCamera remembers its texture only after uploading the JPEG. Extend

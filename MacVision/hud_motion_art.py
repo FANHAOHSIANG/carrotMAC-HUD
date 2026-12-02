@@ -1,0 +1,78 @@
+"""Shared, display-only perimeter accents. No car writes or synthetic warnings."""
+import math
+import os
+import time
+
+CYAN=(67,191,233)
+COAST=(125,174,204)
+AMBER=(238,174,64)
+LEVELS=("off","low","medium","demo")
+
+def finite(v):
+    return type(v) in (int,float) and math.isfinite(v)
+
+def effect_lines(state,lights,now,level="off",motion=True,turn=True,hazard=True,night=True,offline_demo=False):
+    if (level not in LEVELS or level=="off" or not finite(now)
+            or getattr(state,"camera_view_mode",None)!=0
+            or getattr(state,"surround_view_active",True)
+            or getattr(state,"alert",None) is not None):
+        return ()
+    onroad=getattr(state,"onroad",False)
+    if (not onroad and not offline_demo) or (onroad and offline_demo):
+        return ()
+    gear=getattr(state,"gear_text",None)
+    speed=getattr(state,"speed_kph",None)
+    accel=getattr(state,"accel_mps2",None)
+    if gear not in ("D","P","N") or not finite(speed) or not 0<=speed<=350 or not finite(accel) or abs(accel)>15:
+        return ()
+    cap=130 if offline_demo and level=="demo" else (48 if level=="low" else 65)
+    if night:
+        cap=round(cap*.65)
+    result=[]
+    def line(a,b,c,d,width,color,alpha):
+        alpha=max(0,min(cap,round(alpha)))
+        if alpha:
+            result.append((a,b,c,d,width,color,alpha))
+    left,right=bool(getattr(state,"left_signal",False)),bool(getattr(state,"right_signal",False))
+    ll,rr=lights
+    # Native blink phase only; motion yields even during the dark phase.
+    if left or right:
+        if (left and right and hazard) or (left!=right and turn):
+            for side,lit in ((0,left and ll),(1,right and rr)):
+                if not lit:
+                    continue
+                x=.004 if side==0 else .996
+                dx=.014 if side==0 else -.014
+                for i in range(5):
+                    y=.12+i*.16
+                    line(x,y,x+dx,y+.035,2.,AMBER,cap*(1.-i*.09))
+                    line(x,y+.085,x+dx,y+.05,2.,AMBER,cap*(1.-i*.09))
+                line(x,.08,x,.92,2.,AMBER,cap)
+        return tuple(result)
+    if not motion or gear!="D":
+        return ()
+    # Fixed decorative 0-160 km/h scale; never indicates a legal limit.
+    ratio=min(1.,speed/160.)
+    strength=min(1.,max(0.,(abs(accel)-.15)/1.8))
+    phase=(now*.8)%1.
+    if accel<0:
+        phase=1.-phase
+    for side in (0,1):
+        for i in range(16):
+            x=.018+i*.008 if side==0 else .982-i*.008
+            dx=.005 if side==0 else -.005
+            amount=max(0.,min(1.,ratio*16-i))
+            if amount:
+                line(x,.006,x+dx*amount,.006,2.,CYAN,cap*.75)
+        for i in range(5):
+            y=.10+i*.16
+            x=.004 if side==0 else .996
+            dx=(.009+.012*strength)*(1 if side==0 else -1)
+            wave=.65+.35*math.sin(2*math.pi*(phase+i/5.))
+            line(x,y,x+dx,y+.07,1.5,CYAN if accel>=0 else COAST,cap*strength*wave)
+    return tuple(result)
+
+def draw(rl,state,lights,width,height,*,level=None,motion=True,turn=True,hazard=True,night=True):
+    selected=os.environ.get("CARROT_HUD_MOTION","off") if level is None else level
+    for x,y,xx,yy,thick,rgb,alpha in effect_lines(state,lights,time.monotonic(),selected,motion,turn,hazard,night):
+        rl.draw_line_ex(rl.Vector2(x*width,y*height),rl.Vector2(xx*width,yy*height),thick,rl.Color(*rgb,alpha))
