@@ -61,3 +61,18 @@ class NativeMode7Tests(unittest.TestCase):
         for before, after in POLISH_HOOKS:
             self.assertNotEqual(before, after)
             self.assertEqual(before.replace(before, after).replace(after, before), before)
+
+    def test_motion_hook_native_and_overlay(self):
+        from install import POLISH_HOOKS, adapt_motion_hook
+        before, after = next(pair for pair in POLISH_HOOKS if 'draw_motion_art' in pair[1])
+        overlay = ('        self._profile_add("hud.push_scale", profile_stage)\n'
+                   '        screen_mode = self._effective_screen_mode(state)\n'
+                   '        try:\n')
+        for prologue in (before, overlay):
+            source = 'def render(self,state,signal_lights):\n' + prologue + '            pass\n        finally:\n            pass\n'
+            a,b=adapt_motion_hook(source,before,after)
+            self.assertEqual(a,prologue)
+            patched=source.replace(a,b)
+            compile(patched,'<motion>','exec')
+            self.assertEqual(adapt_motion_hook(patched,before,after),(a,b))
+            self.assertEqual(patched.replace(b,a),source)

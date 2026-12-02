@@ -415,6 +415,18 @@ def adapt_mode7_draw_hook(source, before, after):
     return matches[0] if matches else (before, after)
 
 
+def adapt_motion_hook(source, before, after):
+    """Mode-7 overlay moves screen_mode outside the try block."""
+    native = '        self._profile_add("hud.push_scale", profile_stage)\n        try:\n            screen_mode = self._effective_screen_mode(state)\n'
+    if before != native:
+        return before, after
+    overlay = '        self._profile_add("hud.push_scale", profile_stage)\n        screen_mode = self._effective_screen_mode(state)\n        try:\n'
+    # Only inspect the targeted method's distinctive prologue.
+    if source.count(overlay) == 1 and source.count(native) == 0:
+        return overlay, overlay + after[len(native):]
+    return before, after
+
+
 def appearance_hook_groups(source, config):
     """Use the installed mode-7 spelling/order without changing its behavior."""
     groups = (HOOKS, LAYOUT_HOOKS, ART_HOOKS, FINISH_HOOKS, SCENE_FINISH_HOOKS, THEME_COMPONENT_HOOKS, RIBBON_HOOKS, REFERENCE_HOOKS, GUIDE_ART_HOOKS, LOCAL_APPEARANCE_HOOKS, WEB_APPEARANCE_HOOKS, POLISH_HOOKS)
@@ -425,6 +437,7 @@ def appearance_hook_groups(source, config):
                    and isinstance(node.value, ast.Constant)}
     native = assignments.get("CLUSTER_SCREEN_MODE_NAV_MODEL") == 7
     card = assignments.get("CLUSTER_SCREEN_MODE_MAP_CARD") == 7
+    groups = tuple(tuple(adapt_motion_hook(source, before, after) for before, after in group) for group in groups)
     if card and not native:
         return groups
     if not native or card:
