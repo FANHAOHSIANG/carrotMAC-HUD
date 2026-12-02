@@ -51,5 +51,18 @@ jobs:
           python -m compileall -q "$dest"
           grep -F 'draw_lamps(scene.vehicles[0], brake, left, right)' "$dest/cluster_renderer.py"
           grep -F 'navi.amap_exit_name' "$dest/cluster_renderer.py"
+          if [[ "$GITHUB_REF" == refs/heads/test/current-hud-themes-20261202 ]]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y xvfb xauth libgl1-mesa-dri libglx-mesa0 libgl1 libxrandr2 libxi6 libxcursor1 libxinerama1
+            python -m pip install raylib==5.5.0.4 numpy Pillow
+            xvfb-run -a -s '-screen 0 1920x462x24' python scripts/render_hud_themes.py /tmp/carrot hud-preview
+          fi
           python MacVision/install.py "$dest" --remove
           for f in cluster_models.py cluster_live.py cluster_renderer.py cluster_scene.py cluster_route_replay.py; do cmp "/tmp/cluster-before/$f" "$dest/$f"; done
+      - name: Upload native HUD theme renders
+        if: always() && github.ref == 'refs/heads/test/current-hud-themes-20261202'
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-hud-v2-preview
+          path: hud-preview/
+          if-no-files-found: warn

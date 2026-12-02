@@ -26,6 +26,26 @@ FRAMES = {
     "bmw": (4., 3., (111,169,247), 1.0),
     "hyundai": (18., 2., (92,203,190), .98),
 }
+# Decorative backing only: preserve lane body, risk colors and path metrics.
+ROAD_ACCENTS = {
+    "ar": ((74,185,207),(27,117,145,180),(10,37,51,196),(12,100,141,100)),
+    "oem": ((142,165,181),(12,20,27,205),(9,15,22,196),(0,0,0,110)),
+    "minimal": ((122,135,147),(3,6,10,205),(4,8,12,196),(0,0,0,110)),
+    "tesla": ((133,151,173),(18,31,48,170),(8,15,24,196),(20,49,83,90)),
+    "bmw": ((119,160,225),(25,51,99,190),(12,23,49,196),(24,66,140,100)),
+    "hyundai": ((116,188,183),(17,67,66,180),(8,28,31,196),(11,70,68,90)),
+}
+
+def transition(previous, mode, now, duration=.24):
+    """New content is immediate; only the border accent decays."""
+    if previous is None:
+        return (mode, now-duration), 0.
+    old_mode, started = previous
+    if old_mode != mode or now < started:
+        started = now
+    phase = max(0., min(1., 1.-(now-started)/duration))
+    return (mode, started), phase*phase
+
 def panel_choice(data):
     mode = data.get("hud_panel")
     return mode if isinstance(mode, str) and mode in PANEL_MODES else ("legacy" if theme_choice(data) == "original" else "auto")
@@ -90,9 +110,11 @@ def apply_palette(base, dark_base, choice):
     if choice not in PALETTES:
         return base
     bg, panel, road, border = PALETTES[choice]
+    edge, lane_border, edge_back, path_shadow = ROAD_ACCENTS[choice]
     return replace(dark_base, bg=bg, panel_bg=panel, road=road,
                    faint=border, gauge_bg=panel, route_panel_bg=panel,
-                   route_video_bg=bg)
+                   route_video_bg=bg, road_edge=edge, lane_marking_border=lane_border,
+                   road_edge_backing=edge_back, path_shadow=path_shadow)
 
 
 

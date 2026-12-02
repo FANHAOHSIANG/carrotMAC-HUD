@@ -1,7 +1,7 @@
 """Pure presentation palette contract; no vehicle or graphical runtime."""
 from dataclasses import dataclass
 import unittest
-from hud_style import THEMES, PALETTES, theme_choice, apply_palette, choose_panel, panel_choice, valid_route, fresh, frame_style, speed_scale, sanitized_navigation
+from hud_style import THEMES, PALETTES, theme_choice, apply_palette, choose_panel, panel_choice, valid_route, fresh, frame_style, speed_scale, sanitized_navigation, transition
 from types import SimpleNamespace as N
 
 @dataclass(frozen=True)
@@ -13,6 +13,10 @@ class Theme:
     gauge_bg: tuple = (4,4,4)
     route_panel_bg: tuple = (5,5,5)
     route_video_bg: tuple = (6,6,6)
+    road_edge: tuple = (118,138,158)
+    lane_marking_border: tuple = (3,6,10,205)
+    road_edge_backing: tuple = (4,8,12,196)
+    path_shadow: tuple = (0,0,0,110)
     path_body: tuple = (48,146,255,230)
     text: tuple = (238,242,247)
     primary_vehicle: tuple = (92,112,134)
@@ -57,6 +61,17 @@ class PanelTests(unittest.TestCase):
         self.assertEqual(frame_style("original",12,1,(1,2,3)),(12,1,(1,2,3)))
         self.assertEqual(len({frame_style(t,12,1,(1,2,3)) for t in PALETTES}),6)
         self.assertTrue(all(.9<=speed_scale(t)<=1.05 for t in THEMES))
+    def test_transition_keeps_initial_frame_stable(self):
+        p, a = transition(None,2,100.)
+        self.assertEqual(a,0.)
+        p, a = transition(p,7,101.)
+        self.assertEqual(a,1.)
+        p, a = transition(p,7,101.12)
+        self.assertAlmostEqual(a,.25)
+        p, a = transition(p,7,102.)
+        self.assertEqual(a,0.)
+        p, a = transition(p,2,102.)
+        self.assertEqual(a,1.)
     def test_stale_map(self):
         @dataclass(frozen=True)
         class State:
