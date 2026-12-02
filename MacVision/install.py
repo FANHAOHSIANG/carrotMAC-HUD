@@ -273,6 +273,21 @@ REFERENCE_HOOKS = (
      "        signal_x, signal_y = 750.0 + offset, 14.0\n        if self._mac_reference_layout(state):\n            # Clear of the central projected lead-vehicle label.\n            signal_x,signal_y=970.+offset,12.\n            camera_x,camera_y=28.+offset,388.\n"),
 )
 
+GUIDE_ART_HOOKS = (
+    ("    def _draw_mac_path_art(self,strip: MeshStrip,choice: str,accent) -> None:\n",
+     "    def _draw_mac_guide_chevrons(self,strip: MeshStrip,choice: str) -> None:\n        from hud_style import guide_art,arrow_spans\n        from cluster_scene import PATH_BODY_LAYER_M\n        from bisect import bisect_right\n        n=min(len(strip.left),len(strip.right))\n        if n<2:\n            return\n        ys=tuple((a.y+b.y)*.5 for a,b in zip(strip.left[:n],strip.right[:n]))\n        if any(not math.isfinite(v) for v in ys) or any(a>=b for a,b in zip(ys,ys[1:])):\n            return\n        width,_,accent,opacity=guide_art(choice)\n        def point(y,u):\n            i=min(n-2,max(0,bisect_right(ys,y)-1))\n            t=(y-ys[i])/(ys[i+1]-ys[i])\n            q=.5+(u-.5)*width\n            a,b=strip.left[i],strip.right[i]\n            c,d=strip.left[i+1],strip.right[i+1]\n            x0=a.x+(b.x-a.x)*q\n            x1=c.x+(d.x-c.x)*q\n            # interpolate BOTH axes, following the native curve\n            y0=a.y+(b.y-a.y)*q\n            y1=c.y+(d.y-c.y)*q\n            return Vec3(x0+(x1-x0)*t+strip.x_offset_m,y0+(y1-y0)*t,PATH_BODY_LAYER_M+.009)\n        # Draw below native path metrics, follow distance marker and highlights.\n        # These repeated chevrons decorate a current model path only; they never\n        # express turn/lane-change instructions or extend beyond its endpoint.\n        rl.rl_disable_backface_culling()\n        try:\n            rl.rl_begin(0x0004)\n            try:\n                for near,far in arrow_spans(ys[0],ys[-1]):\n                    middle=near+(far-near)*.43\n                    inner=near+(far-near)*.70\n                    shape=((near,.18),(middle,.5),(near,.82),(inner,.82),(far,.5),(inner,.18))\n                    p=tuple(point(y,u) for y,u in shape)\n                    for i in (0,1,5,1,4,5,1,2,3,1,3,4):\n                        rl.rl_color4ub(*accent,round(245*opacity))\n                        rl.rl_vertex3f(p[i].x,p[i].y,p[i].z)\n            finally:\n                rl.rl_end()\n        finally:\n            rl.rl_enable_backface_culling()\n\n    def _draw_mac_path_art(self,strip: MeshStrip,choice: str,accent) -> None:\n"),
+    ("        from hud_style import reference_scene,path_art_opacity\n",
+     "        from hud_style import guide_art,path_art_opacity\n"),
+    ("        width=reference_scene(choice)[-1]\n        bands=(0.,.12,.38,.62,.88,1.)\n",
+     "        width,tint,_,_=guide_art(choice)\n        bands=(0.,.07,.19,.5,.81,.93,1.)\n"),
+    ("            rl.rl_color4ub(*accent[:3],path_art_opacity(choice,u,i/(n-1)))\n",
+     "            # The luminous shoulders are part of the path artwork, not lanes.\n            glow=1.-abs(2.*u-1.)\n            rim=.19<=u<=.20 or .80<=u<=.81\n            color=tuple(min(255,c+(28 if rim else 0)) for c in tint)\n            alpha=path_art_opacity(choice,u,i/(n-1))\n            rl.rl_color4ub(*color,min(255,round(alpha*(1.18 if rim else 1.05))))\n"),
+    ("                        self._draw_mac_path_art(path_strip,HUD_THEME,path_theme.path_body)\n",
+     "                        self._draw_mac_path_art(path_strip,HUD_THEME,path_theme.path_body)\n                        from hud_style import valid_route\n                        if valid_route(state.navi_live,time.monotonic()):\n                            self._draw_mac_guide_chevrons(path_strip,HUD_THEME)\n"),
+    ("        if HUD_THEME == \"ar\":\n            for j in range(5):\n",
+     "        if HUD_THEME == \"ar\":\n            from hud_style import ar_grid_segments\n            # Clearly screen-space background decoration, not buildings,\n            # barriers or projected sensor objects. Keep the center uncluttered.\n            for ax,ay,bx,by,alpha in ar_grid_segments():\n                line(ax,ay,bx,by,1.,alpha)\n            for j in range(5):\n"),
+)
+
 # RemoteRoadCamera remembers its texture only after uploading the JPEG. Extend
 # its actual cache key for either known receiver revision, retaining the
 # receiver's original line for exact rollback. Other backends keep their legend.
@@ -352,6 +367,8 @@ def install(dest, remove):
             '            draw_mac_vision(self, state, scene.scene_shift_x_m, EGO_FORWARD_M, scene.vehicles[1:])\n', '')
         marker, installed = LEGACY_CAR_MARKER
         source = source.replace(installed, marker)
+        for before, after in reversed(GUIDE_ART_HOOKS):
+            source = source.replace(after, before)
         for before, after in reversed(REFERENCE_HOOKS):
             source = source.replace(after, before)
         for before, after in reversed(RIBBON_HOOKS):
@@ -424,6 +441,10 @@ def install(dest, remove):
             for before, after in REFERENCE_HOOKS:
                 if source.count(before) != 1:
                     raise ValueError("HUD reference hook missing or ambiguous: " + before.strip())
+                source = source.replace(before, after)
+            for before, after in GUIDE_ART_HOOKS:
+                if source.count(before) != 1:
+                    raise ValueError("HUD guide art hook missing or ambiguous: " + before.strip())
                 source = source.replace(before, after)
             for name in MODULES:
                 writes[name] = (SRC / name).read_bytes()

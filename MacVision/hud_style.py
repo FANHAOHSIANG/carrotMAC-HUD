@@ -285,6 +285,53 @@ def path_art_opacity(choice,u,t):
     peak={"ar":170,"oem":148,"minimal":128,"tesla":168,"bmw":162,"hyundai":155}[choice]
     return round(peak*edge**(.35 if choice=="tesla" else .65)*max(0.,fade))
 
+# Reference-inspired path artwork, independent of the planner. Width is
+# a decorative stroke, never a claimed road boundary or vehicle clearance.
+GUIDE_ART = {
+    "ar": (2.75,(28,166,206),(105,248,255),.94),
+    "oem": (2.40,(30,104,186),(121,224,255),.85),
+    "minimal": (2.15,(25,96,172),(109,227,255),.80),
+    "tesla": (2.50,(34,113,220),(123,219,255),.90),
+    "bmw": (2.70,(35,108,211),(111,221,255),.92),
+    "hyundai": (2.60,(37,128,201),(124,229,255),.88),
+}
+def guide_art(choice):
+    return GUIDE_ART.get(choice)
+
+def arrow_spans(start,end):
+    """Return up to three decorative spans strictly inside native path extent."""
+    import math
+    if not (math.isfinite(start) and math.isfinite(end)) or end-start<7.:
+        return ()
+    # Length in displayed world units, not travel time or a navigation instruction.
+    usable=min(29.,end-start-2.)
+    if usable<5.:
+        return ()
+    length=min(2.7,usable*.16)
+    return tuple((start+usable*f,start+usable*f+length)
+                 for f in (.20,.41,.62)
+                 if start+usable*f+length<end-1.)
+
+def ar_grid_segments():
+    """Decorative normalized screen-space lattice, never scene geometry."""
+    result=[]
+    # Side-only holographic HUD panels. Stop before the actual central roadway.
+    for mirror in (False,True):
+        def add(x,y,xx,yy,alpha):
+            if mirror:
+                x,xx=1.-x,1.-xx
+            result.append((x,y,xx,yy,alpha))
+        for j in range(9):
+            u=j/8.
+            add(.015+.29*u,.04+.15*u,.015+.29*u,.95-.48*u,round(55-24*u))
+        for j in range(8):
+            v=j/7.
+            add(.015,.04+.91*v,.305,.19+.28*v,round(36+15*(1-v)))
+        for j in range(5):
+            u=j/4.
+            add(.015+.29*u,.04+.15*u,.305,.47,24)
+    return tuple(result)
+
 def scene_art(choice):
     return SCENE_ART.get(choice)
 

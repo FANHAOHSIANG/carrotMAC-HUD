@@ -118,6 +118,11 @@ try:
     still("ar-section.png",replace(state,navi_live=n))
     style.HUD_PANEL="navigation"
     still("ar-no-route.png",replace(state,navi_live=None))
+    # Navigation without model path must not acquire decorative chevrons.
+    for theme in ("ar","minimal"):
+        style.HUD_THEME=theme
+        style.HUD_PANEL="auto"
+        still(theme+"-missing-model-path.png",replace(state,model_path=(),navi_live=nav()))
     # Every individual screenshot must match the physical target panel.
     for file in out.glob("*.png"):
         with Image.open(file) as im:

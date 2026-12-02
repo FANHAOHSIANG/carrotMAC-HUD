@@ -1,7 +1,7 @@
 """Pure presentation palette contract; no vehicle or graphical runtime."""
 from dataclasses import dataclass
 import unittest
-from hud_style import THEMES, PALETTES, theme_choice, apply_palette, choose_panel, panel_choice, valid_route, fresh, frame_style, speed_scale, sanitized_navigation, transition, speed_positions, monitor_columns, map_layout, scene_art, road_fade_ranges, compact_route_box, ambient_color, surface_vertex_color, scene_center_shift, road_material_spec, material_vertex, card_spec, ribbon_bands, ribbon_color, reference_scene, reference_speed, reference_card, path_art_opacity
+from hud_style import THEMES, PALETTES, theme_choice, apply_palette, choose_panel, panel_choice, valid_route, fresh, frame_style, speed_scale, sanitized_navigation, transition, speed_positions, monitor_columns, map_layout, scene_art, road_fade_ranges, compact_route_box, ambient_color, surface_vertex_color, scene_center_shift, road_material_spec, material_vertex, card_spec, ribbon_bands, ribbon_color, reference_scene, reference_speed, reference_card, path_art_opacity, guide_art, arrow_spans, ar_grid_segments
 from types import SimpleNamespace as N
 
 @dataclass(frozen=True)
@@ -170,6 +170,23 @@ class PanelTests(unittest.TestCase):
             self.assertEqual(path_art_opacity(t,.5,1.),0)
             self.assertEqual(path_art_opacity(t,0.,.5),0)
             self.assertGreater(path_art_opacity(t,.5,.5),100)
+    def test_guide_art_bounds(self):
+        self.assertIsNone(guide_art("original"))
+        self.assertEqual(len({guide_art(t) for t in PALETTES}),6)
+        for t in PALETTES:
+            w,fill,arrow,alpha=guide_art(t)
+            self.assertTrue(2.<w<3. and .5<alpha<=1.)
+            self.assertTrue(all(0<=c<=255 for c in (*fill,*arrow)))
+        for start,end in ((0.,5.),(4.,18.),(5.,75.),(5.,5.),(0.,float("nan"))):
+            spans=arrow_spans(start,end)
+            self.assertLessEqual(len(spans),3)
+            self.assertTrue(all(start<a<b<end for a,b in spans))
+        self.assertEqual(arrow_spans(0.,5.),())
+        self.assertEqual(len(arrow_spans(4.,40.)),3)
+        for a,b,c,d,alpha in ar_grid_segments():
+            self.assertTrue(all(0<=v<=1 for v in (a,b,c,d)))
+            self.assertTrue(max(a,c)<=.31 or min(a,c)>=.69)
+            self.assertTrue(0<alpha<=55)
     def test_stale_map(self):
         @dataclass(frozen=True)
         class State:
