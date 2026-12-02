@@ -119,9 +119,38 @@ def road_fade_ranges(count):
 
 def compact_route_box(choice, panel_x, panel_w, height):
     # A compact navigation card occupies the same reserved information region.
-    width=min(panel_w-40.,560. if choice in ("ar","bmw") else 520.)
-    card_h=min(height-48.,330. if choice in ("ar","bmw") else 310.)
+    width=min(panel_w-40.,460. if choice in ("ar","bmw") else 430.)
+    card_h=min(height-48.,300. if choice in ("ar","bmw") else 280.)
     return panel_x+panel_w-width-22., (height-card_h)*.5, width, card_h
+
+def ambient_color(choice, x, y):
+    """Smooth, non-spatial background illumination; no implied sensed objects."""
+    import math
+    top,bottom,accent=SCENE_ART[choice]
+    if choice=="minimal":
+        return (0,0,0)
+    horizon=math.exp(-((y-.34)/.23)**2)
+    center=math.exp(-((x-.47)/.32)**2)
+    blend=y*y*.72
+    gain={"ar":.16,"oem":.10,"tesla":.08,"bmw":.12,"hyundai":.14}[choice]
+    return tuple(max(0,min(255,round(a*(1-blend)+b*blend+c*horizon*center*gain)))
+                 for a,b,c in zip(top,bottom,accent))
+
+def surface_vertex_color(rgb, alpha, t, edge):
+    """Continuously shade existing mesh; fade to zero at measured endpoints."""
+    import math
+    t=max(0.,min(1.,t))
+    u=min(1.,t/.12,(1.-t)/.22)
+    fade=u*u*(3.-2.*u)
+    shade=(.82+.18*math.sin(math.pi*t))*(.82 if edge else 1.)
+    return (*[max(0,min(255,round(c*shade))) for c in rgb],round(alpha*fade))
+
+def scene_center_shift(choice, native_shift, compact_navigation, swapped, surround):
+    if choice=="original" or not compact_navigation or swapped or surround:
+        return native_shift
+    # Center the existing scene within the available wide viewport; do not
+    # transform vehicle coordinates or change the camera projection model.
+    return min(native_shift,140.)
 
 def scene_art(choice):
     return SCENE_ART.get(choice)

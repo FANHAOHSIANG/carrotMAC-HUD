@@ -215,6 +215,21 @@ FINISH_HOOKS = (
      "    def _font_candidates(self) -> list[Path]:\n        # Prefer an installed CJK-capable face in Traditional Chinese mode.\n        # Do not package or redistribute system fonts.\n        cjk = [\n            Path(\"/System/Library/Fonts/PingFang.ttc\"),\n            Path(\"/System/Library/Fonts/Supplemental/Songti.ttc\"),\n            Path(\"/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc\"),\n            Path(\"/Library/Fonts/NotoSansCJKtc-Regular.otf\"),\n            Path.home() / \"Library/Fonts/NotoSansCJKtc-Regular.otf\",\n        ] if self.language == CLUSTER_LANGUAGE_ZH_TW else []\n        return cjk + [\n"),
 )
 
+SCENE_FINISH_HOOKS = (
+    ("        rl.draw_rectangle_gradient_v(0,0,w,h,rl_color(top),rl_color(bottom))\n",
+     "        from hud_style import ambient_color\n        # A continuous tiled vertex gradient, across the full physical panel.\n        # The viewport is flushed before the 3D scene is shifted.\n        cols,rows=8,6\n        for j in range(rows):\n            y0,y1=j/rows,(j+1)/rows\n            for i in range(cols):\n                x0,x1=i/cols,(i+1)/cols\n                rl.draw_rectangle_gradient_ex(rl.Rectangle(w*x0,h*y0,w*(x1-x0),h*(y1-y0)),\n                    rl_color(ambient_color(HUD_THEME,x0,y0)),rl_color(ambient_color(HUD_THEME,x0,y1)),\n                    rl_color(ambient_color(HUD_THEME,x1,y1)),rl_color(ambient_color(HUD_THEME,x1,y0)))\n"),
+    ("        self._draw_mac_scene_art(state)\n        if cluster_camera_view_is_road_camera(state.camera_view_mode):\n",
+     "        self._draw_mac_scene_art(state)\n        from hud_style import HUD_THEME\n        if HUD_THEME != \"original\":\n            # Raylib batches 2D draws; flush before changing the viewport.\n            rl.rl_draw_render_batch_active()\n        if cluster_camera_view_is_road_camera(state.camera_view_mode):\n"),
+    ("            self._draw_mac_road_material(scene.road_surface)\n            for strip in scene.highlight_lanes:\n",
+     "            self._draw_mac_smooth_surface(scene.road_surface)\n            for strip in scene.highlight_lanes:\n"),
+    ("    def _draw_mac_road_material(self, strip: MeshStrip) -> None:\n",
+     "    def _draw_mac_smooth_surface(self, strip: MeshStrip) -> None:\n        from hud_style import surface_vertex_color\n        n=min(len(strip.left),len(strip.right))\n        if n<2:\n            return\n        # The vertices are the observed surface mesh plus its interior midpoint;\n        # no new extent, lane, curb or obstacle is introduced.\n        def vertex(p,i,edge):\n            rl.rl_color4ub(*surface_vertex_color(strip.color[:3],strip.color[3],i/(n-1),edge))\n            rl.rl_vertex3f(p.x+strip.x_offset_m,p.y,p.z)\n        def center(a,b):\n            return Vec3((a.x+b.x)*.5,(a.y+b.y)*.5,(a.z+b.z)*.5)\n        rl.rl_disable_backface_culling()\n        try:\n            rl.rl_begin(0x0004)\n            try:\n                for i in range(n-1):\n                    a,b=strip.left[i],strip.right[i]\n                    c,d=strip.left[i+1],strip.right[i+1]\n                    m,k=center(a,b),center(c,d)\n                    for p,j,e in ((a,i,True),(m,i,False),(k,i+1,False),\n                                  (a,i,True),(k,i+1,False),(c,i+1,True),\n                                  (m,i,False),(b,i,True),(d,i+1,True),\n                                  (m,i,False),(d,i+1,True),(k,i+1,False)):\n                        vertex(p,j,e)\n            finally:\n                rl.rl_end()\n        finally:\n            rl.rl_enable_backface_culling()\n\n    def _draw_mac_road_material(self, strip: MeshStrip) -> None:\n"),
+    ("        if screen_mode in (\n            CLUSTER_SCREEN_MODE_MAP_CARD,\n            CLUSTER_SCREEN_MODE_DEBUG,\n",
+     "        from hud_style import HUD_THEME, scene_center_shift\n        if screen_mode == CLUSTER_SCREEN_MODE_MAP_CARD and HUD_THEME != \"original\":\n            return scene_center_shift(HUD_THEME,NAVI_WORLD_VIEW_SHIFT_X,True,\n                                      self._panel_swap_active(),state.surround_view_active)*self.width/DESIGN_WIDTH\n        if screen_mode in (\n            CLUSTER_SCREEN_MODE_MAP_CARD,\n            CLUSTER_SCREEN_MODE_DEBUG,\n"),
+    ("        side_gauge_offset_x = self._side_gauge_offset_design_x(screen_mode)\n        rl.rl_push_matrix()\n",
+     "        side_gauge_offset_x = self._side_gauge_offset_design_x(screen_mode)\n        from hud_style import HUD_THEME\n        if (HUD_THEME != \"original\" and screen_mode == CLUSTER_SCREEN_MODE_MAP_CARD\n                and not self._panel_swap_active() and not state.surround_view_active\n                and not cluster_camera_view_is_road_camera(state.camera_view_mode)):\n            # Keep native gauges outside the recentered world rather than hiding them.\n            tpms_offset_x += 230.\n            side_gauge_offset_x += 230.\n        rl.rl_push_matrix()\n"),
+)
+
 # RemoteRoadCamera remembers its texture only after uploading the JPEG. Extend
 # its actual cache key for either known receiver revision, retaining the
 # receiver's original line for exact rollback. Other backends keep their legend.
@@ -294,6 +309,8 @@ def install(dest, remove):
             '            draw_mac_vision(self, state, scene.scene_shift_x_m, EGO_FORWARD_M, scene.vehicles[1:])\n', '')
         marker, installed = LEGACY_CAR_MARKER
         source = source.replace(installed, marker)
+        for before, after in reversed(SCENE_FINISH_HOOKS):
+            source = source.replace(after, before)
         for before, after in reversed(FINISH_HOOKS):
             source = source.replace(after, before)
         for before, after in reversed(ART_HOOKS):
@@ -342,6 +359,10 @@ def install(dest, remove):
             for before, after in FINISH_HOOKS:
                 if source.count(before) != 1:
                     raise ValueError("HUD finish hook missing or ambiguous: " + before.strip())
+                source = source.replace(before, after)
+            for before, after in SCENE_FINISH_HOOKS:
+                if source.count(before) != 1:
+                    raise ValueError("HUD scene finish hook missing or ambiguous: " + before.strip())
                 source = source.replace(before, after)
             for name in MODULES:
                 writes[name] = (SRC / name).read_bytes()

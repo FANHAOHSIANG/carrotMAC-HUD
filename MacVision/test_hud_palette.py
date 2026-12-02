@@ -1,7 +1,7 @@
 """Pure presentation palette contract; no vehicle or graphical runtime."""
 from dataclasses import dataclass
 import unittest
-from hud_style import THEMES, PALETTES, theme_choice, apply_palette, choose_panel, panel_choice, valid_route, fresh, frame_style, speed_scale, sanitized_navigation, transition, speed_positions, monitor_columns, map_layout, scene_art, road_fade_ranges, compact_route_box
+from hud_style import THEMES, PALETTES, theme_choice, apply_palette, choose_panel, panel_choice, valid_route, fresh, frame_style, speed_scale, sanitized_navigation, transition, speed_positions, monitor_columns, map_layout, scene_art, road_fade_ranges, compact_route_box, ambient_color, surface_vertex_color, scene_center_shift
 from types import SimpleNamespace as N
 
 @dataclass(frozen=True)
@@ -104,6 +104,23 @@ class PanelTests(unittest.TestCase):
             x,y,w,h=compact_route_box(name,1124.,792.,480.)
             self.assertTrue(1124<=x<x+w<=1916 and 0<y<y+h<480)
             self.assertLess(w,600)
+    def test_ambient_and_surface(self):
+        for theme in PALETTES:
+            for x in (0.,.47,1.):
+                for y in (0.,.34,1.):
+                    self.assertTrue(all(0<=v<=255 for v in ambient_color(theme,x,y)))
+        self.assertEqual(ambient_color("minimal",.5,.5),(0,0,0))
+        self.assertNotEqual(ambient_color("ar",.47,.34),ambient_color("ar",0.,.34))
+        self.assertEqual(surface_vertex_color((30,40,50),200,0.,False)[3],0)
+        self.assertEqual(surface_vertex_color((30,40,50),200,1.,False)[3],0)
+        self.assertEqual(surface_vertex_color((30,40,50),200,.5,False)[3],200)
+        self.assertLess(surface_vertex_color((30,40,50),200,.5,True)[0],surface_vertex_color((30,40,50),200,.5,False)[0])
+    def test_scene_center_shift(self):
+        self.assertEqual(scene_center_shift("ar",396.,True,False,False),140.)
+        self.assertEqual(scene_center_shift("original",396.,True,False,False),396.)
+        self.assertEqual(scene_center_shift("ar",396.,False,False,False),396.)
+        self.assertEqual(scene_center_shift("ar",396.,True,True,False),396.)
+        self.assertEqual(scene_center_shift("ar",396.,True,False,True),396.)
     def test_stale_map(self):
         @dataclass(frozen=True)
         class State:

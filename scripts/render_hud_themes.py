@@ -82,6 +82,7 @@ try:
         still(theme+"-monitor.png",s)
         ns = replace(s,navi_live=nav())
         assert renderer._effective_screen_mode(ns)==MAP_CARD
+        assert abs(renderer._world_view_shift_design_x(ns)-140.)<.01
         still(theme+"-navigation.png",ns)
         assert renderer._effective_screen_mode(s)==MONITOR
         still(theme+"-cancel.png",s)
