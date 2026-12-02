@@ -87,6 +87,18 @@ try:
         assert renderer._effective_screen_mode(s)==MONITOR
         still(theme+"-cancel.png",s)
         checks[theme] = {"monitor":MONITOR,"navigation":MAP_CARD,"cancel":MONITOR}
+    # Curved synthetic geometry gives a second, visibly different offline
+    # test fixture while retaining exactly the same source points per theme.
+    def curved(offset):
+        return tuple(ModelPathPoint(float(d),float(offset)+.0018*d*d) for d in range(0,81,4))
+    curved_state=replace(state,model_path=curved(0.),
+        left_road_edge_points=curved(-5.4),right_road_edge_points=curved(5.4),
+        lanes=tuple(replace(lane,model_points=curved(offset*3.6))
+                    for lane,offset in zip(state.lanes,(-1.5,-.5,.5,1.5))))
+    for theme in style.PALETTES:
+        style.HUD_THEME=theme
+        style.HUD_PANEL="auto"
+        still(theme+"-curved-road.png",replace(curved_state,navi_live=nav()))
     # Each style also captures the same scenario without measured road edges.
     for theme in style.PALETTES:
         style.HUD_THEME=theme
@@ -127,6 +139,13 @@ try:
             with Image.open(out/(theme+"-"+mode+".png")) as im:
                 sheet.paste(im,(0,462*i))
         sheet.save(out/("all-"+mode+".png"),optimize=True)
+    # Side-by-side original pixel crops to compare the road artwork without
+    # resizing or substituting concept images. Only after size checks.
+    sheet=Image.new("RGB",(850,462*len(style.PALETTES)))
+    for i,theme in enumerate(style.PALETTES):
+        with Image.open(out/(theme+"-navigation.png")) as im:
+            sheet.paste(im.crop((390,0,1240,462)),(0,462*i))
+    sheet.save(out/"road-detail-six.png",optimize=True)
     (out/"verification.json").write_text(json.dumps({"offline":True,"size":[1920,462],"switch_checks":checks,
         "distinct_monitor_images":len(monitor_hashes),"images":sorted(p.name for p in out.glob("*.png")),
         "note":"synthetic navigation and car state; system monitor may show runner-local metrics; not Mac or vehicle validation"},indent=2))

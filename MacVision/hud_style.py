@@ -207,6 +207,47 @@ CARD_LAYOUTS = {
 def card_spec(choice):
     return CARD_LAYOUTS[choice]
 
+# Decorative lighting inside native strip bounds. These are screen artwork
+# profiles, not lane-width estimates or a drivable-space classification.
+# (cross-strip samples, edge opacity, core opacity, accent mix)
+RIBBON_PROFILES = {
+    "ar": ((0.,.12,.34,.5,.66,.88,1.),.10,.92,.82),
+    "oem": ((0.,.20,.5,.80,1.),.16,.76,.36),
+    "minimal": ((0.,1.),1.,1.,0.),
+    "tesla": ((0.,.15,.85,1.),.35,.78,.32),
+    "bmw": ((0.,.10,.25,.5,.75,.90,1.),.12,.94,.70),
+    "hyundai": ((0.,.08,.28,.5,.72,.92,1.),.08,.90,.58),
+}
+
+def ribbon_bands(choice):
+    return RIBBON_PROFILES[choice][0] if choice in RIBBON_PROFILES else ()
+
+def ribbon_color(choice, layer, native, accent, u):
+    """Only decorative backing or ordinary path body; no semantic recoloring."""
+    import math
+    if choice not in RIBBON_PROFILES or choice=="minimal":
+        return native
+    _,edge,core,mix=RIBBON_PROFILES[choice]
+    u=max(0.,min(1.,u))
+    v=1.-abs(2.*u-1.)
+    if choice=="ar":
+        glow=v**.65
+    elif choice=="bmw":
+        glow=min(1.,v*2.)*.75+v*.25
+    elif choice=="tesla":
+        glow=min(1.,v*3.)
+    elif choice=="hyundai":
+        glow=math.sin(math.pi*u)**.65
+    else:
+        glow=v*v*(3.-2.*v)
+    if layer=="body":
+        # Keep the ordinary path's original hue and central opacity.
+        # The other path strips, metrics, warnings and follow marker are native.
+        return (*native[:3],round(native[3]*(.88+.12*glow)))
+    amount=mix*(.45+.55*glow)
+    rgb=tuple(round(a*(1.-amount)+b*amount) for a,b in zip(native[:3],accent[:3]))
+    return (*rgb,round(native[3]*(edge+(core-edge)*glow)))
+
 def scene_art(choice):
     return SCENE_ART.get(choice)
 

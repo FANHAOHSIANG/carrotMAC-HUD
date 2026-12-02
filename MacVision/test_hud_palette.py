@@ -1,7 +1,7 @@
 """Pure presentation palette contract; no vehicle or graphical runtime."""
 from dataclasses import dataclass
 import unittest
-from hud_style import THEMES, PALETTES, theme_choice, apply_palette, choose_panel, panel_choice, valid_route, fresh, frame_style, speed_scale, sanitized_navigation, transition, speed_positions, monitor_columns, map_layout, scene_art, road_fade_ranges, compact_route_box, ambient_color, surface_vertex_color, scene_center_shift, road_material_spec, material_vertex, card_spec
+from hud_style import THEMES, PALETTES, theme_choice, apply_palette, choose_panel, panel_choice, valid_route, fresh, frame_style, speed_scale, sanitized_navigation, transition, speed_positions, monitor_columns, map_layout, scene_art, road_fade_ranges, compact_route_box, ambient_color, surface_vertex_color, scene_center_shift, road_material_spec, material_vertex, card_spec, ribbon_bands, ribbon_color
 from types import SimpleNamespace as N
 
 @dataclass(frozen=True)
@@ -136,6 +136,24 @@ class PanelTests(unittest.TestCase):
             self.assertEqual(material_vertex(t,(50,60,70),230,0.,.5)[3],0)
             self.assertEqual(material_vertex(t,(50,60,70),230,1.,.5)[3],0)
         self.assertEqual(material_vertex("minimal",(50,60,70),230,.5,.5)[3],0)
+    def test_ribbon_profiles(self):
+        native=(48,146,255,230)
+        accent=(67,213,233)
+        self.assertEqual(ribbon_bands("original"),())
+        self.assertEqual(ribbon_color("original","body",native,accent,.5),native)
+        self.assertEqual(ribbon_color("minimal","backing",native,accent,0.),native)
+        for theme in PALETTES:
+            bands=ribbon_bands(theme)
+            self.assertEqual((bands[0],bands[-1]),(0.,1.))
+            self.assertTrue(all(a<b for a,b in zip(bands,bands[1:])))
+            self.assertEqual(ribbon_color(theme,"body",native,accent,.5),native)
+            for u in bands:
+                body=ribbon_color(theme,"body",native,accent,u)
+                backing=ribbon_color(theme,"backing",native,accent,u)
+                self.assertEqual(body[:3],native[:3])
+                self.assertTrue(all(0<=c<=255 for c in backing))
+                self.assertLessEqual(backing[3],native[3])
+        self.assertGreater(len({ribbon_color(t,"backing",native,accent,.3) for t in PALETTES}),4)
     def test_stale_map(self):
         @dataclass(frozen=True)
         class State:

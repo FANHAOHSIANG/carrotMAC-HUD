@@ -245,6 +245,13 @@ THEME_COMPONENT_HOOKS = (
      "        map_rect=rl.Rectangle(x+20.,y+header+12.,w-40.,h-header-62.)\n"),
 )
 
+RIBBON_HOOKS = (
+    ("    def _draw_mac_theme_surface(self, strip: MeshStrip) -> None:\n",
+     "    def _draw_mac_ribbon(self, strip: MeshStrip, layer: str, accent: tuple) -> None:\n        from hud_style import HUD_THEME,ribbon_bands,ribbon_color\n        bands=ribbon_bands(HUD_THEME)\n        n=min(len(strip.left),len(strip.right))\n        if HUD_THEME in (\"original\",\"minimal\") or not bands or n<2 or len(strip.color)!=4:\n            self._draw_strip(strip)\n            return\n        # Subdivide the *existing* mesh in width only. Keep degenerate\n        # separators intact so native dashed markings never become solid.\n        colors={u:ribbon_color(HUD_THEME,layer,strip.color,accent,u) for u in bands}\n        def vertex(i,u):\n            a,b=strip.left[i],strip.right[i]\n            rl.rl_color4ub(*colors[u])\n            rl.rl_vertex3f(a.x+(b.x-a.x)*u+strip.x_offset_m,\n                           a.y+(b.y-a.y)*u,a.z+(b.z-a.z)*u)\n        rl.rl_disable_backface_culling()\n        try:\n            rl.rl_begin(0x0004)\n            try:\n                for i in range(n-1):\n                    # Native strip separators collapse to zero width. The\n                    # connecting segment between two collapsed rows has no area.\n                    if strip.left[i]==strip.right[i] and strip.left[i+1]==strip.right[i+1]:\n                        continue\n                    for a,b in zip(bands,bands[1:]):\n                        for j,u in ((i,a),(i,b),(i+1,b),(i,a),(i+1,b),(i+1,a)):\n                            vertex(j,u)\n            finally:\n                rl.rl_end()\n        finally:\n            rl.rl_enable_backface_culling()\n\n    def _draw_mac_theme_surface(self, strip: MeshStrip) -> None:\n"),
+    ("            for strip in scene.lane_markings:\n                self._draw_strip(strip)\n            self._profile_add(\"draw_scene.lane_markings\", profile_stage)\n            profile_stage = self._profile_start()\n            for strip in scene.planned_path:\n                self._draw_strip(strip)\n",
+     "            from hud_style import HUD_THEME, FRAMES\n            ribbon_theme = self._current_theme()\n            ribbon_active = HUD_THEME in FRAMES and HUD_THEME != \"minimal\" and not state.surround_view_active\n            visible_lanes = tuple(lane for lane in state.lanes if lane.visible)\n            decorate_lanes = ribbon_active and bool(visible_lanes) and all(len(lane.model_points)>=2 for lane in visible_lanes)\n            for strip in scene.lane_markings:\n                if decorate_lanes and strip.color == ribbon_theme.lane_marking_border:\n                    self._draw_mac_ribbon(strip,\"backing\",FRAMES[HUD_THEME][2])\n                else:\n                    self._draw_strip(strip)\n            self._profile_add(\"draw_scene.lane_markings\", profile_stage)\n            profile_stage = self._profile_start()\n            decorate_path = ribbon_active and len(state.model_path)>=2\n            for strip in scene.planned_path:\n                if decorate_path and strip.color == ribbon_theme.path_shadow:\n                    self._draw_mac_ribbon(strip,\"backing\",ribbon_theme.path_body[:3])\n                elif decorate_path and strip.color == ribbon_theme.path_body:\n                    self._draw_mac_ribbon(strip,\"body\",ribbon_theme.path_body[:3])\n                else:\n                    self._draw_strip(strip)\n"),
+)
+
 # RemoteRoadCamera remembers its texture only after uploading the JPEG. Extend
 # its actual cache key for either known receiver revision, retaining the
 # receiver's original line for exact rollback. Other backends keep their legend.
@@ -324,6 +331,8 @@ def install(dest, remove):
             '            draw_mac_vision(self, state, scene.scene_shift_x_m, EGO_FORWARD_M, scene.vehicles[1:])\n', '')
         marker, installed = LEGACY_CAR_MARKER
         source = source.replace(installed, marker)
+        for before, after in reversed(RIBBON_HOOKS):
+            source = source.replace(after, before)
         for before, after in reversed(THEME_COMPONENT_HOOKS):
             source = source.replace(after, before)
         for before, after in reversed(SCENE_FINISH_HOOKS):
@@ -384,6 +393,10 @@ def install(dest, remove):
             for before, after in THEME_COMPONENT_HOOKS:
                 if source.count(before) != 1:
                     raise ValueError("HUD theme component hook missing or ambiguous: " + before.strip())
+                source = source.replace(before, after)
+            for before, after in RIBBON_HOOKS:
+                if source.count(before) != 1:
+                    raise ValueError("HUD ribbon hook missing or ambiguous: " + before.strip())
                 source = source.replace(before, after)
             for name in MODULES:
                 writes[name] = (SRC / name).read_bytes()
