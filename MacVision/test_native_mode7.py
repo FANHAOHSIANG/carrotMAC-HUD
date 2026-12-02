@@ -55,3 +55,9 @@ class NativeMode7Tests(unittest.TestCase):
         self.assertIn("                else:\n                    self._draw_nav_model_map()", patched)
         self.assertEqual(adapt_mode7_draw_hook(patched, old, new), (before, after))
         self.assertEqual(patched.replace(after, before), source)
+
+    def test_polish_hooks_roundtrip(self):
+        from install import POLISH_HOOKS
+        for before, after in POLISH_HOOKS:
+            self.assertNotEqual(before, after)
+            self.assertEqual(before.replace(before, after).replace(after, before), before)

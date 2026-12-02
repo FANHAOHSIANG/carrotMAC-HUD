@@ -316,6 +316,15 @@ WEB_APPEARANCE_HOOKS = (
      "                self._draw_vehicle(vehicle)\n                self._draw_mac_ar_vehicle_outline(vehicle,state)\n"),
 )
 
+POLISH_HOOKS = (
+    ("    def _font_candidates(self) -> list[Path]:\n        # Prefer an installed CJK-capable face in Traditional Chinese mode.\n        # Do not package or redistribute system fonts.\n        cjk = [\n            Path(\"/System/Library/Fonts/PingFang.ttc\"),\n            Path(\"/System/Library/Fonts/Supplemental/Songti.ttc\"),\n            Path(\"/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc\"),\n            Path(\"/Library/Fonts/NotoSansCJKtc-Regular.otf\"),\n            Path.home() / \"Library/Fonts/NotoSansCJKtc-Regular.otf\",\n        ] if self.language == CLUSTER_LANGUAGE_ZH_TW else []\n        return cjk + [\n",
+     "    def _font_candidates(self) -> list[Path]:\n        # Restore the pre-theme font order. A TTC can return a nonempty\n        # fallback texture while lacking the requested Traditional Chinese glyphs.\n        return [\n"),
+    ("        from hud_style import ambient_color\n        # A continuous tiled vertex gradient, across the full physical panel.\n        # The viewport is flushed before the 3D scene is shifted.\n        cols,rows=8,6\n        for j in range(rows):\n            y0,y1=j/rows,(j+1)/rows\n            for i in range(cols):\n                x0,x1=i/cols,(i+1)/cols\n                rl.draw_rectangle_gradient_ex(rl.Rectangle(w*x0,h*y0,w*(x1-x0),h*(y1-y0)),\n                    rl_color(ambient_color(HUD_THEME,x0,y0)),rl_color(ambient_color(HUD_THEME,x0,y1)),\n                    rl_color(ambient_color(HUD_THEME,x1,y1)),rl_color(ambient_color(HUD_THEME,x1,y0)))\n",
+     "        # A single native gradient has no adjacent tile seams.\n        rl.draw_rectangle_gradient_v(0,0,w,h,rl_color(top),rl_color(bottom))\n"),
+    ("            rl.draw_texture_pro(tex,rl.Rectangle(0,0,tex.width,tex.height),\n                                rl.Rectangle(*box),rl.Vector2(0,0),0.,\n                                rl_color((150,174,192),round(255*PHOTO_OPACITY/100.)))\n",
+     "            # Feather only the decorative texture; keep actual road and alert layers native.\n            from hud_style import photo_feather_mesh\n            x,y,bw,bh=box\n            rl.rl_set_texture(tex.id)\n            try:\n                rl.rl_begin(0x0007)  # RL_QUADS\n                try:\n                    for quad in photo_feather_mesh():\n                        for u,v,alpha in quad:\n                            rl.rl_color4ub(255,255,255,round(255*PHOTO_OPACITY/100.*alpha))\n                            rl.rl_tex_coord2f(u,v)\n                            rl.rl_vertex3f(x+bw*u,y+bh*v,0.)\n                finally:\n                    rl.rl_end()\n            finally:\n                rl.rl_set_texture(0)\n"),
+)
+
 # RemoteRoadCamera remembers its texture only after uploading the JPEG. Extend
 # its actual cache key for either known receiver revision, retaining the
 # receiver's original line for exact rollback. Other backends keep their legend.
@@ -392,7 +401,7 @@ def adapt_mode7_draw_hook(source, before, after):
 
 def appearance_hook_groups(source, config):
     """Use the installed mode-7 spelling/order without changing its behavior."""
-    groups = (HOOKS, LAYOUT_HOOKS, ART_HOOKS, FINISH_HOOKS, SCENE_FINISH_HOOKS, THEME_COMPONENT_HOOKS, RIBBON_HOOKS, REFERENCE_HOOKS, GUIDE_ART_HOOKS, LOCAL_APPEARANCE_HOOKS, WEB_APPEARANCE_HOOKS)
+    groups = (HOOKS, LAYOUT_HOOKS, ART_HOOKS, FINISH_HOOKS, SCENE_FINISH_HOOKS, THEME_COMPONENT_HOOKS, RIBBON_HOOKS, REFERENCE_HOOKS, GUIDE_ART_HOOKS, LOCAL_APPEARANCE_HOOKS, WEB_APPEARANCE_HOOKS, POLISH_HOOKS)
     assignments = {node.targets[0].id: node.value.value
                    for node in ast.parse(config).body
                    if isinstance(node, ast.Assign) and len(node.targets) == 1
@@ -454,7 +463,8 @@ def install(dest, remove, check_only=False):
          reference_hooks,
          guide_art_hooks,
          local_appearance_hooks,
-         web_appearance_hooks) = appearance_hook_groups(
+         web_appearance_hooks,
+         polish_hooks) = appearance_hook_groups(
              source, (dest / "cluster_config.py").read_text())
         # Normalize the previous release's overlay call for upgrade and removal.
         source = source.replace("draw_mac_vision(self, state, scene.scene_shift_x_m, EGO_FORWARD_M)",
@@ -464,6 +474,8 @@ def install(dest, remove, check_only=False):
             '            draw_mac_vision(self, state, scene.scene_shift_x_m, EGO_FORWARD_M, scene.vehicles[1:])\n', '')
         marker, installed = LEGACY_CAR_MARKER
         source = source.replace(installed, marker)
+        for before, after in reversed(polish_hooks):
+            source = source.replace(after, before)
         for before, after in reversed(web_appearance_hooks):
             source = source.replace(after, before)
         for before, after in reversed(local_appearance_hooks):
@@ -554,6 +566,10 @@ def install(dest, remove, check_only=False):
             for before, after in web_appearance_hooks:
                 if source.count(before) != 1:
                     raise ValueError("HUD web appearance hook missing or ambiguous: " + before.strip())
+                source = source.replace(before, after)
+            for before, after in polish_hooks:
+                if source.count(before) != 1:
+                    raise ValueError("HUD polish hook missing or ambiguous: " + before.strip())
                 source = source.replace(before, after)
             for name in MODULES:
                 writes[name] = (SRC / name).read_bytes()

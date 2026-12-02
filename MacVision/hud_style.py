@@ -330,6 +330,17 @@ def photo_box(width,height,iw,ih):
         w=h*iw/ih
     return (width*.014,(height-h)*.5,w,h)
 
+def photo_feather_mesh():
+    """Bounded UV quads with a smooth, zero-alpha perimeter."""
+    cuts = (0., .05, .10, .18, .30, .70, .82, .90, .95, 1.)
+    def vertex(u, v):
+        t = min(1., min(u, v, 1.-u, 1.-v) / .18)
+        return (u, v, t*t*(3.-2.*t))
+    return tuple(tuple(vertex(u,v) for u,v in ((a,c),(a,d),(b,d),(b,c)))
+                 for a,b in zip(cuts,cuts[1:])
+                 for c,d in zip(cuts,cuts[1:]))
+
+
 PHOTO_PATH=CONFIG.parent/"hyundai-background.png"
 
 def arrow_spans(start,end):

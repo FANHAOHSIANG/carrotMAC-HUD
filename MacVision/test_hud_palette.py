@@ -204,6 +204,17 @@ class PanelTests(unittest.TestCase):
         self.assertEqual(background_opacity({}),14)
         self.assertEqual(background_opacity({"hyundai_background_opacity":18}),18)
         self.assertEqual(background_opacity({"hyundai_background_opacity":100}),14)
+    def test_photo_feather_mesh(self):
+        from hud_style import photo_feather_mesh
+        quads = photo_feather_mesh()
+        self.assertEqual(len(quads),81)
+        vertices = [v for q in quads for v in q]
+        self.assertTrue(all(0<=u<=1 and 0<=v<=1 and 0<=a<=1 for u,v,a in vertices))
+        self.assertTrue(all(a==0 for u,v,a in vertices if u in (0.,1.) or v in (0.,1.)))
+        self.assertTrue(any(a==1 for u,v,a in vertices))
+        self.assertTrue(any(0<a<1 for u,v,a in vertices))
+        self.assertAlmostEqual(sum((q[2][0]-q[0][0])*(q[2][1]-q[0][1]) for q in quads),1.)
+
     def test_remote_appearance(self):
         import base64
         local=("original","legacy",False,14)
