@@ -52,10 +52,21 @@ jobs:
           grep -F 'draw_lamps(scene.vehicles[0], brake, left, right)' "$dest/cluster_renderer.py"
           grep -F 'navi.amap_exit_name' "$dest/cluster_renderer.py"
           if [[ "$GITHUB_REF" == refs/heads/test/current-hud-themes-20261202 ]]; then
-            sudo apt-get update -qq
-            sudo apt-get install -y xvfb xauth libgl1-mesa-dri libglx-mesa0 libgl1 libxrandr2 libxi6 libxcursor1 libxinerama1 fonts-noto-cjk
-            python -m pip install raylib==5.5.0.4 numpy Pillow
-            xvfb-run -a -s '-screen 0 1920x462x24' python scripts/render_hud_themes.py /tmp/carrot hud-preview
+            # Use runner graphics packages when available. CJK font downloads
+            # are not a prerequisite for comparing native theme geometry.
+            missing=()
+            for pkg in xvfb xauth libgl1-mesa-dri libglx-mesa0 libgl1 libxrandr2 libxi6 libxcursor1 libxinerama1; do
+              if ! dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -qx 'install ok installed'; then
+                missing+=("$pkg")
+              fi
+            done
+            if (( ${#missing[@]} )); then
+              sudo timeout 90s apt-get -o Acquire::Retries=0 -o Acquire::http::Timeout=20 update -qq
+              sudo timeout 120s apt-get -o Acquire::Retries=0 -o Acquire::http::Timeout=20 install -y --no-install-recommends "${missing[@]}"
+            fi
+            echo "CJK font availability is separate from visual geometry validation; missing glyphs may remain."
+            python -m pip install --timeout 20 --retries 2 raylib==5.5.0.4 numpy Pillow
+            timeout 180s xvfb-run -a -s '-screen 0 1920x462x24' python -u scripts/render_hud_themes.py /tmp/carrot hud-preview
           fi
           python MacVision/install.py "$dest" --remove
           for f in cluster_models.py cluster_live.py cluster_renderer.py cluster_scene.py cluster_route_replay.py; do cmp "/tmp/cluster-before/$f" "$dest/$f"; done
@@ -65,4 +76,4 @@ jobs:
         with:
           name: native-hud-v2-preview
           path: hud-preview/
-          if-no-files-found: warn
+          if-no-files-found: error
