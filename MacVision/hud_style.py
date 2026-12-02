@@ -455,6 +455,74 @@ PHOTO_ENABLED = read_config().get('hyundai_background') is True
 PHOTO_OPACITY = background_opacity(read_config())
 
 
+# Existing JetLink read-only display snapshot. No C4 writes, new network
+# listener or model-control messages. Zero in a web setting means local.
+_REMOTE_LOCAL = (HUD_THEME, HUD_PANEL, PHOTO_ENABLED, PHOTO_OPACITY)
+_remote_next = 0.
+
+def remote_appearance(values, local):
+    import base64
+    if not isinstance(values,dict):
+        return local
+    def choice(key,options,fallback):
+        encoded=values.get(key)
+        if not isinstance(encoded,str) or len(encoded)>16:
+            return fallback
+        try:
+            raw=base64.b64decode(encoded,validate=True)
+            if not raw.isdigit() or len(raw)>2:
+                return fallback
+            n=int(raw)
+        except (ValueError,TypeError):
+            return fallback
+        return options[n-1] if 1<=n<=len(options) else fallback
+    theme,panel,photo,opacity=local
+    selected=choice("ClusterMacHudStyle",THEMES,theme)
+    default_panel=("auto" if theme=="original" and selected!="original" and panel=="legacy"
+                   else panel)
+    return (selected,choice("ClusterMacHudPanel",PANEL_MODES,default_panel),
+            choice("ClusterMacHudPhoto",(False,True),photo),
+            choice("ClusterMacHudPhotoOpacity",(10,14,18),opacity))
+
+def refresh_remote(now=None):
+    """Apply a complete fresh snapshot at a display-only polling boundary."""
+    global _remote_next, HUD_THEME, HUD_PANEL, PHOTO_ENABLED, PHOTO_OPACITY
+    import sys,time
+    if now is None:
+        now=time.monotonic()
+    if now<_remote_next:
+        return
+    _remote_next=now+.3
+    module=sys.modules.get("hud_protocol")
+    if module is None:
+        return
+    reader=getattr(module,"read_snapshot",None)
+    if reader is None:
+        return
+    try:
+        snap=reader()
+        if snap is None:
+            return
+        received,record=snap
+        if not 0<=now-received<2.5 or not isinstance(record,dict):
+            return
+        settings=record.get("params")
+        if not isinstance(settings,dict):
+            return
+        # Do not flicker or blank the UI on a USB disconnect. Retain the last
+        # settings until the next fresh settings packet; old hosts use local.
+        HUD_THEME,HUD_PANEL,PHOTO_ENABLED,PHOTO_OPACITY=remote_appearance(settings,_REMOTE_LOCAL)
+    except (OSError,ValueError,TypeError,KeyError,AttributeError):
+        return
+
+def ar_outline_allowed(vehicle):
+    # Same native vehicle, same dimensions and orientation. Never add a
+    # second target, or mask primary/cut-in/risk coloring.
+    return (bool(getattr(vehicle,"source",""))
+            and not getattr(vehicle,"primary",False)
+            and not getattr(vehicle,"cut_in",False)
+            and getattr(vehicle,"confidence",0.)>=.5)
+
 if __name__ == "__main__":
     def select(prompt, choices, current):
         while True:

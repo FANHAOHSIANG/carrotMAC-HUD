@@ -1,7 +1,7 @@
 """Pure presentation palette contract; no vehicle or graphical runtime."""
 from dataclasses import dataclass
 import unittest
-from hud_style import THEMES, PALETTES, theme_choice, apply_palette, choose_panel, panel_choice, valid_route, fresh, frame_style, speed_scale, sanitized_navigation, transition, speed_positions, monitor_columns, map_layout, scene_art, road_fade_ranges, compact_route_box, ambient_color, surface_vertex_color, scene_center_shift, road_material_spec, material_vertex, card_spec, ribbon_bands, ribbon_color, reference_scene, reference_speed, reference_card, path_art_opacity, guide_art, arrow_spans, ar_grid_segments, visible_arrow_spans, photo_box, background_opacity
+from hud_style import THEMES, PALETTES, theme_choice, apply_palette, choose_panel, panel_choice, valid_route, fresh, frame_style, speed_scale, sanitized_navigation, transition, speed_positions, monitor_columns, map_layout, scene_art, road_fade_ranges, compact_route_box, ambient_color, surface_vertex_color, scene_center_shift, road_material_spec, material_vertex, card_spec, ribbon_bands, ribbon_color, reference_scene, reference_speed, reference_card, path_art_opacity, guide_art, arrow_spans, ar_grid_segments, visible_arrow_spans, photo_box, background_opacity, remote_appearance, ar_outline_allowed
 from types import SimpleNamespace as N
 
 @dataclass(frozen=True)
@@ -204,6 +204,30 @@ class PanelTests(unittest.TestCase):
         self.assertEqual(background_opacity({}),14)
         self.assertEqual(background_opacity({"hyundai_background_opacity":18}),18)
         self.assertEqual(background_opacity({"hyundai_background_opacity":100}),14)
+    def test_remote_appearance(self):
+        import base64
+        local=("original","legacy",False,14)
+        encode=lambda v:base64.b64encode(str(v).encode()).decode()
+        self.assertEqual(remote_appearance({},local),local)
+        self.assertEqual(remote_appearance(None,local),local)
+        keys=("ClusterMacHudStyle","ClusterMacHudPanel","ClusterMacHudPhoto","ClusterMacHudPhotoOpacity")
+        data=dict(zip(keys,map(encode,(7,2,2,3))))
+        self.assertEqual(remote_appearance(data,local),("hyundai","auto",True,18))
+        self.assertEqual(remote_appearance({keys[0]:encode(2)},local),("ar","auto",False,14))
+        self.assertEqual(remote_appearance(dict(zip(keys,map(encode,(0,0,0,0)))),local),local)
+        self.assertEqual(remote_appearance({keys[0]:"!",keys[1]:encode(99)},local),local)
+    def test_ar_outline_only_native_nonwarning_targets(self):
+        from types import SimpleNamespace
+        v=SimpleNamespace(source="radarState",primary=False,cut_in=False,confidence=.9)
+        self.assertTrue(ar_outline_allowed(v))
+        v.primary=True
+        self.assertFalse(ar_outline_allowed(v))
+        v.primary=False
+        v.cut_in=True
+        self.assertFalse(ar_outline_allowed(v))
+        v.cut_in=False
+        v.confidence=.2
+        self.assertFalse(ar_outline_allowed(v))
     def test_stale_map(self):
         @dataclass(frozen=True)
         class State:

@@ -30,3 +30,6 @@
 
 
 第十一階段：有效導航且有模型路徑才使用加寬裝飾帶；箭頭從自車前緣向前在原生截斷範圍內依長度分配 0–3 組，短路徑不硬補；加入 9/18/48m 合成前車測試。Hyundai 支援本機照片，10/14/18% 透明度、左側儀表區獨立裝飾，中央道路不畫照片，預設關閉；測試使用合成色塊而非公開使用者照片。Mac 雙擊 Configure-HUD.command 開啟 macOS 選單，支援風格、右側資訊、車模、速限/方向燈、照片匯入；設定存本機，重啟 helper 生效。Carrot Web 原生模式仍可用，但六款 Mac 主題尚未接入 C4 Web。僅顯示層及本機設定，未改控制或正式 main。
+
+
+第十二階段：C4 配套測試分支 test/mac-hud-web-appearance-20261202（6d089a05025a58854274c2d936a7063ad15f1f4d）新增外部 HUD 參數 ClusterMacHudStyle / ClusterMacHudPanel / ClusterMacHudPhoto / ClusterMacHudPhotoOpacity，藉既有唯讀 JetLink snapshot params 傳至 Mac，0 一律沿用本機；新鮮快照每 0.3 秒檢查，斷線保留最後有效外觀，舊 C4 無欄位使用本機設定。照片檔仍留 Mac，Web 只切換開關與透明度，不傳檔。AR 增加原生非主要、非切入且有信心的車輛框線，不生成其他目標。加入 Web 模擬快照的主題/監控切換截圖與測試。未合併 C4 長期分支及 Mac main、未實車測試。

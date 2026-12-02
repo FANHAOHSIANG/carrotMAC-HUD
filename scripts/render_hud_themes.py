@@ -141,6 +141,34 @@ try:
     style.PHOTO_ENABLED=False
     style.PHOTO_PATH.unlink()
     style.HUD_THEME="ar"
+    # Exercise real renderer through the same display-only web snapshot adapter.
+    # Synthetic packet, no network or vehicle connection.
+    import base64,types
+    keys=("ClusterMacHudStyle","ClusterMacHudPanel","ClusterMacHudPhoto","ClusterMacHudPhotoOpacity")
+    encoded=dict(zip(keys,(base64.b64encode(str(v).encode()).decode() for v in (7,2,0,0))))
+    previous=sys.modules.get("hud_protocol")
+    try:
+        sys.modules["hud_protocol"]=types.SimpleNamespace(read_snapshot=lambda:(time.monotonic()-.01,{"params":encoded}))
+        style._remote_next=0.
+        ns=replace(state,navi_live=nav())
+        assert renderer._effective_screen_mode(ns)==MAP_CARD
+        assert style.HUD_THEME=="hyundai"
+        assert renderer._effective_screen_mode(replace(ns,navi_live=None))==MONITOR
+        still("web-hyundai-auto.png",ns)
+        encoded[keys[0]]=base64.b64encode(b"2").decode()
+        encoded[keys[1]]=base64.b64encode(b"3").decode()
+        style._remote_next=0.
+        assert renderer._effective_screen_mode(ns)==MONITOR
+        assert style.HUD_THEME=="ar"
+        still("web-ar-fixed-monitor.png",ns)
+    finally:
+        if previous is None:
+            sys.modules.pop("hud_protocol",None)
+        else:
+            sys.modules["hud_protocol"]=previous
+        style.HUD_THEME="ar"
+        style.HUD_PANEL="auto"
+        style.PHOTO_ENABLED=False
     # Every individual screenshot must match the physical target panel.
     for file in out.glob("*.png"):
         with Image.open(file) as im:

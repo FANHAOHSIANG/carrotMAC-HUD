@@ -305,6 +305,17 @@ LOCAL_APPEARANCE_HOOKS = (
      "        self.release_nv12_dmabuf_output()\n        mac_photo=getattr(self,\"_mac_photo_texture\",None)\n        if mac_photo is not None:\n            rl.unload_texture(mac_photo)\n            self._mac_photo_texture=None\n        self._mac_photo_attempted=False\n        if self._capture_target is not None:\n"),
 )
 
+WEB_APPEARANCE_HOOKS = (
+    ("    def _draw_mac_hyundai_photo(self,w,h) -> None:\n",
+     "    def _draw_mac_ar_vehicle_outline(self,vehicle,state) -> None:\n        from hud_style import HUD_THEME,ar_outline_allowed\n        if HUD_THEME!=\"ar\" or not self._mac_reference_layout(state) or not ar_outline_allowed(vehicle):\n            return\n        # A subtle wireframe highlight on existing car dimensions, not an\n        # independent obstacle estimate. Native warning/object paint stays.\n        w=vehicle.width_m*.5\n        l=vehicle.length_m*.5\n        if not all(math.isfinite(v) and v>0 for v in (w,l,vehicle.height_m)):\n            return\n        def point(x,y,z):\n            return rl.Vector3(vehicle.center.x+vehicle.right_x*x+vehicle.forward_x*y,\n                              vehicle.center.y+vehicle.right_y*x+vehicle.forward_y*y,z)\n        bottom=tuple(point(x,y,.045) for x,y in ((-w,-l),(w,-l),(w,l),(-w,l)))\n        top=tuple(point(x,y,vehicle.height_m+.035) for x,y in ((-w,-l),(w,-l),(w,l),(-w,l)))\n        for i in range(4):\n            j=(i+1)%4\n            rl.draw_line_3d(bottom[i],bottom[j],rl_color((60,211,232),108))\n            rl.draw_line_3d(top[i],top[j],rl_color((88,235,249),150))\n            rl.draw_line_3d(bottom[i],top[i],rl_color((60,211,232),100))\n\n    def _draw_mac_hyundai_photo(self,w,h) -> None:\n"),
+    ("        requested_screen_mode = getattr(self, \"screen_mode\", CLUSTER_SCREEN_MODE_DEFAULT)\n        from hud_style import HUD_PANEL, choose_panel\n",
+     "        from hud_style import refresh_remote\n        refresh_remote()\n        requested_screen_mode = getattr(self, \"screen_mode\", CLUSTER_SCREEN_MODE_DEFAULT)\n        from hud_style import HUD_PANEL, choose_panel\n"),
+    ("        cache_key = (*cluster_scene_state_key(state), highlight_lane_lit, theme)\n",
+     "        from hud_style import HUD_THEME,HUD_PANEL\n        cache_key = (*cluster_scene_state_key(state), highlight_lane_lit, theme,HUD_THEME,HUD_PANEL,\n                     self._effective_screen_mode(state))\n"),
+    ("                self._draw_vehicle(vehicle)\n",
+     "                self._draw_vehicle(vehicle)\n                self._draw_mac_ar_vehicle_outline(vehicle,state)\n"),
+)
+
 # RemoteRoadCamera remembers its texture only after uploading the JPEG. Extend
 # its actual cache key for either known receiver revision, retaining the
 # receiver's original line for exact rollback. Other backends keep their legend.
@@ -384,6 +395,8 @@ def install(dest, remove):
             '            draw_mac_vision(self, state, scene.scene_shift_x_m, EGO_FORWARD_M, scene.vehicles[1:])\n', '')
         marker, installed = LEGACY_CAR_MARKER
         source = source.replace(installed, marker)
+        for before, after in reversed(WEB_APPEARANCE_HOOKS):
+            source = source.replace(after, before)
         for before, after in reversed(LOCAL_APPEARANCE_HOOKS):
             source = source.replace(after, before)
         for before, after in reversed(GUIDE_ART_HOOKS):
@@ -468,6 +481,10 @@ def install(dest, remove):
             for before, after in LOCAL_APPEARANCE_HOOKS:
                 if source.count(before) != 1:
                     raise ValueError("HUD local appearance hook missing or ambiguous: " + before.strip())
+                source = source.replace(before, after)
+            for before, after in WEB_APPEARANCE_HOOKS:
+                if source.count(before) != 1:
+                    raise ValueError("HUD web appearance hook missing or ambiguous: " + before.strip())
                 source = source.replace(before, after)
             for name in MODULES:
                 writes[name] = (SRC / name).read_bytes()
