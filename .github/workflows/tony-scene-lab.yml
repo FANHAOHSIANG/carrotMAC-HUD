@@ -15,3 +15,5 @@ jobs:
           python-version: '3.12'
       - run: python -m unittest -v test_scene_lab.py
         working-directory: TonySceneLab
+      - run: python pair_audit.py --self-test
+        working-directory: TonySceneLab
