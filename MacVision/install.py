@@ -376,6 +376,49 @@ def write_file(path, data):
     new.replace(path)
 
 
+def appearance_hook_groups(source, config):
+    """Use the installed mode-7 spelling/order without changing its behavior."""
+    groups = (HOOKS, LAYOUT_HOOKS, ART_HOOKS, FINISH_HOOKS, SCENE_FINISH_HOOKS, THEME_COMPONENT_HOOKS, RIBBON_HOOKS, REFERENCE_HOOKS, GUIDE_ART_HOOKS, LOCAL_APPEARANCE_HOOKS, WEB_APPEARANCE_HOOKS)
+    assignments = {node.targets[0].id: node.value.value
+                   for node in ast.parse(config).body
+                   if isinstance(node, ast.Assign) and len(node.targets) == 1
+                   and isinstance(node.targets[0], ast.Name)
+                   and isinstance(node.value, ast.Constant)}
+    native = assignments.get("CLUSTER_SCREEN_MODE_NAV_MODEL") == 7
+    card = assignments.get("CLUSTER_SCREEN_MODE_MAP_CARD") == 7
+    if card and not native:
+        return groups
+    if not native or card:
+        raise ValueError("Unsupported or ambiguous HUD mode 7 constants")
+    if "    CLUSTER_SCREEN_MODE_NAV_MODEL,\n" not in source:
+        raise ValueError("Native HUD mode 7 renderer import missing")
+    old = "CLUSTER_SCREEN_MODE_MAP_CARD"
+    new = "CLUSTER_SCREEN_MODE_NAV_MODEL"
+    first = "        if screen_mode in (\n            CLUSTER_SCREEN_MODE_NAV_MODEL,\n            CLUSTER_SCREEN_MODE_DEBUG,\n"
+    last = ("        if screen_mode in (\n"
+            "            CLUSTER_SCREEN_MODE_DEBUG,\n"
+            "            CLUSTER_SCREEN_MODE_DEBUG_SYSTEM,\n"
+            "            CLUSTER_SCREEN_MODE_DEBUG_GRAPH_RIGHT,\n"
+            "            CLUSTER_SCREEN_MODE_TRIP_REPORT,\n"
+            "            CLUSTER_SCREEN_MODE_NAV_MODEL,\n"
+            "        ):\n"
+            "            return NAVI_WORLD_VIEW_SHIFT_X * self.width / DESIGN_WIDTH\n")
+    matches = [anchor for anchor in (first, last) if source.count(anchor) == 1]
+    if len(matches) != 1:
+        raise ValueError("Native HUD mode 7 world-view hook missing or ambiguous")
+    anchor = matches[0]
+    result = []
+    for group in groups:
+        adapted = []
+        for before, after in group:
+            before, after = before.replace(old, new), after.replace(old, new)
+            if before == first:
+                before, after = anchor, after.replace(first, anchor)
+            adapted.append((before, after))
+        result.append(tuple(adapted))
+    return tuple(result)
+
+
 def install(dest, remove):
     with TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -387,6 +430,18 @@ def install(dest, remove):
         source = renderer.read_text().replace(
             '        from mac_vision_overlay import draw_crosswalk_notice\n'
             '        draw_crosswalk_notice()\n', '')
+        (hooks,
+         layout_hooks,
+         art_hooks,
+         finish_hooks,
+         scene_finish_hooks,
+         theme_component_hooks,
+         ribbon_hooks,
+         reference_hooks,
+         guide_art_hooks,
+         local_appearance_hooks,
+         web_appearance_hooks) = appearance_hook_groups(
+             source, (dest / "cluster_config.py").read_text())
         # Normalize the previous release's overlay call for upgrade and removal.
         source = source.replace("draw_mac_vision(self, state, scene.scene_shift_x_m, EGO_FORWARD_M)",
                                 "draw_mac_vision(self, state, scene.scene_shift_x_m, EGO_FORWARD_M, scene.vehicles[1:])")
@@ -395,27 +450,27 @@ def install(dest, remove):
             '            draw_mac_vision(self, state, scene.scene_shift_x_m, EGO_FORWARD_M, scene.vehicles[1:])\n', '')
         marker, installed = LEGACY_CAR_MARKER
         source = source.replace(installed, marker)
-        for before, after in reversed(WEB_APPEARANCE_HOOKS):
+        for before, after in reversed(web_appearance_hooks):
             source = source.replace(after, before)
-        for before, after in reversed(LOCAL_APPEARANCE_HOOKS):
+        for before, after in reversed(local_appearance_hooks):
             source = source.replace(after, before)
-        for before, after in reversed(GUIDE_ART_HOOKS):
+        for before, after in reversed(guide_art_hooks):
             source = source.replace(after, before)
-        for before, after in reversed(REFERENCE_HOOKS):
+        for before, after in reversed(reference_hooks):
             source = source.replace(after, before)
-        for before, after in reversed(RIBBON_HOOKS):
+        for before, after in reversed(ribbon_hooks):
             source = source.replace(after, before)
-        for before, after in reversed(THEME_COMPONENT_HOOKS):
+        for before, after in reversed(theme_component_hooks):
             source = source.replace(after, before)
-        for before, after in reversed(SCENE_FINISH_HOOKS):
+        for before, after in reversed(scene_finish_hooks):
             source = source.replace(after, before)
-        for before, after in reversed(FINISH_HOOKS):
+        for before, after in reversed(finish_hooks):
             source = source.replace(after, before)
-        for before, after in reversed(ART_HOOKS):
+        for before, after in reversed(art_hooks):
             source = source.replace(after, before)
-        for before, after in reversed(LAYOUT_HOOKS):
+        for before, after in reversed(layout_hooks):
             source = source.replace(after, before)
-        for before, after in HOOKS:
+        for before, after in hooks:
             source = source.replace(after, before)
         renderer.write_text(source)
         patch = (SRC / "ego-lamps.patch").read_text()
@@ -442,47 +497,47 @@ def install(dest, remove):
         source = renderer.read_text()
         writes = {}
         if not remove:
-            for before, after in HOOKS:
+            for before, after in hooks:
                 if source.count(before) != 1:
                     raise ValueError("HUD 版本不符，找不到唯一的繪圖位置：" + before.strip())
                 source = source.replace(before, after)
-            for before, after in LAYOUT_HOOKS:
+            for before, after in layout_hooks:
                 if source.count(before) != 1:
                     raise ValueError("HUD layout hook missing or ambiguous: " + before.strip())
                 source = source.replace(before, after)
-            for before, after in ART_HOOKS:
+            for before, after in art_hooks:
                 if source.count(before) != 1:
                     raise ValueError("HUD art hook missing or ambiguous: " + before.strip())
                 source = source.replace(before, after)
-            for before, after in FINISH_HOOKS:
+            for before, after in finish_hooks:
                 if source.count(before) != 1:
                     raise ValueError("HUD finish hook missing or ambiguous: " + before.strip())
                 source = source.replace(before, after)
-            for before, after in SCENE_FINISH_HOOKS:
+            for before, after in scene_finish_hooks:
                 if source.count(before) != 1:
                     raise ValueError("HUD scene finish hook missing or ambiguous: " + before.strip())
                 source = source.replace(before, after)
-            for before, after in THEME_COMPONENT_HOOKS:
+            for before, after in theme_component_hooks:
                 if source.count(before) != 1:
                     raise ValueError("HUD theme component hook missing or ambiguous: " + before.strip())
                 source = source.replace(before, after)
-            for before, after in RIBBON_HOOKS:
+            for before, after in ribbon_hooks:
                 if source.count(before) != 1:
                     raise ValueError("HUD ribbon hook missing or ambiguous: " + before.strip())
                 source = source.replace(before, after)
-            for before, after in REFERENCE_HOOKS:
+            for before, after in reference_hooks:
                 if source.count(before) != 1:
                     raise ValueError("HUD reference hook missing or ambiguous: " + before.strip())
                 source = source.replace(before, after)
-            for before, after in GUIDE_ART_HOOKS:
+            for before, after in guide_art_hooks:
                 if source.count(before) != 1:
                     raise ValueError("HUD guide art hook missing or ambiguous: " + before.strip())
                 source = source.replace(before, after)
-            for before, after in LOCAL_APPEARANCE_HOOKS:
+            for before, after in local_appearance_hooks:
                 if source.count(before) != 1:
                     raise ValueError("HUD local appearance hook missing or ambiguous: " + before.strip())
                 source = source.replace(before, after)
-            for before, after in WEB_APPEARANCE_HOOKS:
+            for before, after in web_appearance_hooks:
                 if source.count(before) != 1:
                     raise ValueError("HUD web appearance hook missing or ambiguous: " + before.strip())
                 source = source.replace(before, after)

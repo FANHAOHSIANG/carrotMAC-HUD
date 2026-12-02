@@ -84,6 +84,32 @@ jobs:
           fi
           python MacVision/install.py "$dest" --remove
           for f in cluster_models.py cluster_live.py cluster_renderer.py cluster_scene.py cluster_route_replay.py; do cmp "/tmp/cluster-before/$f" "$dest/$f"; done
+          # Reproduce the native NAV_MODEL=7 naming and tuple order from the Mac installation.
+          native=/tmp/native-mode7/openpilot/selfdrive/carrot/cluster
+          mkdir -p "$(dirname "$native")"
+          cp -r "$dest" "$native"
+          python - "$native" <<'PY'
+          import sys
+          from pathlib import Path
+          root = Path(sys.argv[1])
+          for name in ("cluster_config.py", "cluster_renderer.py"):
+              p = root / name
+              s = p.read_text().replace("CLUSTER_SCREEN_MODE_MAP_CARD", "CLUSTER_SCREEN_MODE_NAV_MODEL")
+              if name == "cluster_renderer.py":
+                  first = "        if screen_mode in (\n            CLUSTER_SCREEN_MODE_NAV_MODEL,\n            CLUSTER_SCREEN_MODE_DEBUG,\n            CLUSTER_SCREEN_MODE_DEBUG_SYSTEM,\n            CLUSTER_SCREEN_MODE_DEBUG_GRAPH_RIGHT,\n            CLUSTER_SCREEN_MODE_TRIP_REPORT,\n"
+                  last = "        if screen_mode in (\n            CLUSTER_SCREEN_MODE_DEBUG,\n            CLUSTER_SCREEN_MODE_DEBUG_SYSTEM,\n            CLUSTER_SCREEN_MODE_DEBUG_GRAPH_RIGHT,\n            CLUSTER_SCREEN_MODE_TRIP_REPORT,\n            CLUSTER_SCREEN_MODE_NAV_MODEL,\n"
+                  assert s.count(first) == 1
+                  s = s.replace(first, last)
+              p.write_text(s)
+          PY
+          cp -r "$native" /tmp/native-mode7-before
+          python MacVision/install.py "$native"
+          python MacVision/install.py "$native"
+          python -m compileall -q "$native"
+          grep -F 'def _draw_mac_hyundai_photo' "$native/cluster_renderer.py"
+          grep -F 'def refresh_remote' "$native/hud_style.py"
+          python MacVision/install.py "$native" --remove
+          for f in cluster_models.py cluster_live.py cluster_renderer.py cluster_scene.py cluster_route_replay.py; do cmp "/tmp/native-mode7-before/$f" "$native/$f"; done
       - name: Upload native HUD theme renders
         if: always() && github.ref == 'refs/heads/test/tony-external-hud-20261130'
         uses: actions/upload-artifact@v4
