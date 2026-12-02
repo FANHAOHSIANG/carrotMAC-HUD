@@ -1,6 +1,6 @@
 """Regression for both mode-7 renderer layouts, including the installed Mac variant."""
 import unittest
-from install import appearance_hook_groups, SCENE_FINISH_HOOKS
+from install import appearance_hook_groups, SCENE_FINISH_HOOKS, HOOKS, adapt_mode7_draw_hook
 
 FIRST = "        if screen_mode in (\n            CLUSTER_SCREEN_MODE_NAV_MODEL,\n            CLUSTER_SCREEN_MODE_DEBUG,\n"
 LAST = ("        if screen_mode in (\n"
@@ -34,3 +34,24 @@ class NativeMode7Tests(unittest.TestCase):
                                ("CLUSTER_SCREEN_MODE_NAV_MODEL = 7\n", IMPORT+FIRST+LAST)):
             with self.assertRaises(ValueError):
                 appearance_hook_groups(source, config)
+
+    def test_native_navigation_fallback_preserves_else(self):
+        source = (
+            "def render(self, state, screen_mode):\n"
+            "            if screen_mode == 7:\n"
+            "                if state.navi_live is not None:\n"
+            "                    self._draw_mode7_map_card(state)\n"
+            "                else:\n"
+            "                    self._draw_nav_model_map()\n"
+            "                self._draw_status_footer(state)\n"
+        )
+        old, new = next(pair for pair in HOOKS if pair[0].strip() == "self._draw_mode7_map_card(state)")
+        # The previous hook inserted a 16-space statement before the native else.
+        with self.assertRaises(SyntaxError):
+            compile(source.replace(old, new), "<old-hook>", "exec")
+        before, after = adapt_mode7_draw_hook(source, old, new)
+        patched = source.replace(before, after)
+        compile(patched, "<native-hook>", "exec")
+        self.assertIn("                else:\n                    self._draw_nav_model_map()", patched)
+        self.assertEqual(adapt_mode7_draw_hook(patched, old, new), (before, after))
+        self.assertEqual(patched.replace(after, before), source)

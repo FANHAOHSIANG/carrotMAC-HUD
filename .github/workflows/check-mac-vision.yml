@@ -100,9 +100,19 @@ jobs:
                   last = "        if screen_mode in (\n            CLUSTER_SCREEN_MODE_DEBUG,\n            CLUSTER_SCREEN_MODE_DEBUG_SYSTEM,\n            CLUSTER_SCREEN_MODE_DEBUG_GRAPH_RIGHT,\n            CLUSTER_SCREEN_MODE_TRIP_REPORT,\n            CLUSTER_SCREEN_MODE_NAV_MODEL,\n"
                   assert s.count(first) == 1
                   s = s.replace(first, last)
+                  call = "                self._draw_mode7_map_card(state)\n"
+                  native_call = ("                if (getattr(state, 'navi_live', None) is not None\n"
+                                 "                        or getattr(state, 'external_nav_active', False)):\n"
+                                 "                    self._draw_mode7_map_card(state)\n"
+                                 "                else:\n"
+                                 "                    self._draw_nav_model_map()\n")
+                  assert s.count(call) == 1
+                  s = s.replace(call, native_call)
+                  compile(s, str(p), "exec")
               p.write_text(s)
           PY
           cp -r "$native" /tmp/native-mode7-before
+          python MacVision/install.py "$native" --check
           python MacVision/install.py "$native"
           python MacVision/install.py "$native"
           python -m compileall -q "$native"

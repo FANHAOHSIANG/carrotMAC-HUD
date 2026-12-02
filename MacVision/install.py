@@ -376,6 +376,20 @@ def write_file(path, data):
     new.replace(path)
 
 
+def adapt_mode7_draw_hook(source, before, after):
+    """Preserve the branch indentation in native navigation/map fallback."""
+    if before != "                self._draw_mode7_map_card(state)\n":
+        return before, after
+    lines = set(source.splitlines(keepends=True))
+    variants = [(before, after),
+                ("    " + before, "".join("    " + line for line in after.splitlines(keepends=True)))]
+    matches = [(old, new) for old, new in variants
+               if old in lines or new.splitlines(keepends=True)[1] in lines]
+    if len(matches) > 1:
+        raise ValueError("Ambiguous native mode 7 map draw hook")
+    return matches[0] if matches else (before, after)
+
+
 def appearance_hook_groups(source, config):
     """Use the installed mode-7 spelling/order without changing its behavior."""
     groups = (HOOKS, LAYOUT_HOOKS, ART_HOOKS, FINISH_HOOKS, SCENE_FINISH_HOOKS, THEME_COMPONENT_HOOKS, RIBBON_HOOKS, REFERENCE_HOOKS, GUIDE_ART_HOOKS, LOCAL_APPEARANCE_HOOKS, WEB_APPEARANCE_HOOKS)
@@ -414,12 +428,12 @@ def appearance_hook_groups(source, config):
             before, after = before.replace(old, new), after.replace(old, new)
             if before == first:
                 before, after = anchor, after.replace(first, anchor)
-            adapted.append((before, after))
+            adapted.append(adapt_mode7_draw_hook(source, before, after))
         result.append(tuple(adapted))
     return tuple(result)
 
 
-def install(dest, remove):
+def install(dest, remove, check_only=False):
     with TemporaryDirectory() as tmp:
         root = Path(tmp)
         stage = root / REL
@@ -543,12 +557,21 @@ def install(dest, remove):
                 source = source.replace(before, after)
             for name in MODULES:
                 writes[name] = (SRC / name).read_bytes()
-        renderer.write_text(set_frame_reset(source, remove))
+        try:
+            renderer.write_text(set_frame_reset(source, remove))
+        except SyntaxError as exc:
+            lines = source.splitlines()
+            line = exc.lineno or 1
+            context = "\n".join(f"{i+1}: {lines[i]}" for i in range(max(0,line-7),min(len(lines),line+6)))
+            raise ValueError(f"HUD staged renderer syntax error; no installed files changed:\n{context}") from exc
         for name in FILES:
             writes[name] = (stage / name).read_bytes()
         for name, data in writes.items():
             compile(data, name, "exec")
         camera = receiver_update(dest, remove)
+        if check_only:
+            print("HUD staged syntax and patch checks passed; no installed files changed.")
+            return
         if camera is not None:
             write_file(*camera)
         for name, data in writes.items():
@@ -562,4 +585,4 @@ def install(dest, remove):
 
 
 if __name__ == "__main__":
-    install(Path(sys.argv[1]), "--remove" in sys.argv[2:])
+    install(Path(sys.argv[1]), "--remove" in sys.argv[2:], "--check" in sys.argv[2:])
