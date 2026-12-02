@@ -169,6 +169,22 @@ try:
         style.HUD_THEME="ar"
         style.HUD_PANEL="auto"
         style.PHOTO_ENABLED=False
+    # Native-rendered motion accents with synthetic telemetry; no car I/O.
+    style.HUD_THEME="technology"
+    style.HUD_PANEL="auto"
+    saved_motion=dict(style.MOTION_OPTIONS)
+    try:
+        style.MOTION_OPTIONS.update(level="medium",motion=True,turn=True,hazard=True,night=False)
+        for name,accel,left,right in (("accel",1.5,False,False),("decel",-1.5,False,False),
+                                      ("left",0.,True,False),("right",0.,False,True),
+                                      ("hazard",0.,True,True)):
+            fixture=replace(state,accel_mps2=accel,left_signal=left,right_signal=right)
+            capture(fixture,signals=(left,right)).save(out/("motion-"+name+".png"),optimize=True)
+        style.MOTION_OPTIONS["level"]="off"
+        still("motion-off.png",state)
+    finally:
+        style.MOTION_OPTIONS.clear()
+        style.MOTION_OPTIONS.update(saved_motion)
     # Every individual screenshot must match the physical target panel.
     for file in out.glob("*.png"):
         with Image.open(file) as im:
