@@ -16,6 +16,64 @@ PALETTES = {
     "hyundai": ((4, 12, 15), (15, 30, 34), (31, 46, 49), (60, 92, 96)),
 }
 THEMES = ("original", *PALETTES)
+PANEL_MODES = ("legacy", "auto", "monitor", "navigation")
+# Radius, border width, non-semantic accent, speed text scale.
+FRAMES = {
+    "ar": (16., 2.5, (67,213,233), 1.0),
+    "oem": (12., 1.5, (154,188,211), 1.0),
+    "minimal": (2., 1., (125,145,155), .94),
+    "tesla": (22., 1., (110,155,220), 1.02),
+    "bmw": (4., 3., (111,169,247), 1.0),
+    "hyundai": (18., 2., (92,203,190), .98),
+}
+def panel_choice(data):
+    mode = data.get("hud_panel")
+    return mode if isinstance(mode, str) and mode in PANEL_MODES else ("legacy" if theme_choice(data) == "original" else "auto")
+
+def frame_style(choice, radius, border, outline):
+    if choice not in FRAMES:
+        return radius, border, outline
+    r, w, accent, _ = FRAMES[choice]
+    return r, w, accent
+
+def speed_scale(choice):
+    return FRAMES[choice][3] if choice in FRAMES else 1.0
+
+def fresh(item, now, ttl):
+    try:
+        age = now - item.meta.received_mono_s
+        return 0 <= age < ttl
+    except (AttributeError, TypeError, ValueError):
+        return False
+
+def valid_route(navi, now):
+    status = getattr(navi, "status", None)
+    route = getattr(navi, "route", None)
+    return bool(fresh(status, now, 10.) and status.guidance_active
+                and status.route_present and not status.off_route
+                and (fresh(route, now, 30.) or fresh(getattr(navi, "current", None), now, 6.)))
+
+def choose_panel(mode, requested, default, monitor, map_card, navi, now):
+    # Respect explicit legacy layouts such as fullscreen, graph, trip and nav.
+    if mode == "legacy" or requested not in (default, monitor, map_card):
+        return requested
+    if mode == "monitor":
+        return monitor
+    if mode == "navigation":
+        return map_card
+    if mode == "auto":
+        return map_card if valid_route(navi, now) else monitor
+    return requested
+
+def sanitized_navigation(state, now):
+    navi = getattr(state, "navi_live", None)
+    if not valid_route(navi, now):
+        return replace(state, navi_live=None, navi_dashboard=None)
+    # Stale geometry and guidance must never leak into the new map panel.
+    navi = replace(navi, route=navi.route if fresh(navi.route, now, 30.) else None,
+                   current=navi.current if fresh(navi.current, now, 6.) else None)
+    return replace(state, navi_live=navi)
+
 
 def read_config():
     try:
@@ -47,6 +105,7 @@ def load():
 
 STYLE, SHOW_ARROWS, SHOW_LIMIT = load()
 HUD_THEME = theme_choice(read_config())
+HUD_PANEL = panel_choice(read_config())
 
 
 if __name__ == "__main__":
@@ -61,10 +120,11 @@ if __name__ == "__main__":
     arrows = select("懸浮方向箭頭  1 顯示  0 隱藏", ("0", "1"), str(int(SHOW_ARROWS)))
     limit = select("速限圓牌  1 顯示  0 隱藏", ("0", "1"), str(int(SHOW_LIMIT)))
     theme = select("HUD 配色  1 現行  2 科技 AR  3 原廠  4 極簡  5 類 Tesla  6 類 BMW  7 類 Hyundai", tuple(str(n) for n in range(1, 8)), str(THEMES.index(HUD_THEME) + 1))
+    panel = select("右側資訊  1 沿用原版  2 自動  3 固定監控  4 固定導航", ("1","2","3","4"), str(PANEL_MODES.index(HUD_PANEL)+1) if HUD_THEME == THEMES[int(theme)-1] else ("1" if int(theme)==1 else "2"))
     CONFIG.parent.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile("w", dir=CONFIG.parent, delete=False) as output:
         data = read_config()
-        data.update(style=STYLES[int(number)-1], arrows=arrows=="1", limit=limit=="1", hud_theme=THEMES[int(theme)-1])
+        data.update(style=STYLES[int(number)-1], arrows=arrows=="1", limit=limit=="1", hud_theme=THEMES[int(theme)-1], hud_panel=PANEL_MODES[int(panel)-1])
         json.dump(data, output)
     Path(output.name).replace(CONFIG)
     print("已儲存，下次開啟 Jetlink／HUD helper 生效。")

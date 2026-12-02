@@ -1,7 +1,8 @@
 """Pure presentation palette contract; no vehicle or graphical runtime."""
 from dataclasses import dataclass
 import unittest
-from hud_style import THEMES, PALETTES, theme_choice, apply_palette
+from hud_style import THEMES, PALETTES, theme_choice, apply_palette, choose_panel, panel_choice, valid_route, fresh, frame_style, speed_scale, sanitized_navigation
+from types import SimpleNamespace as N
 
 @dataclass(frozen=True)
 class Theme:
@@ -33,6 +34,37 @@ class PaletteTests(unittest.TestCase):
             self.assertEqual(result.text,dark.text)
             self.assertEqual(result.primary_vehicle,dark.primary_vehicle)
             self.assertEqual(theme_choice({"hud_theme":name}),name)
+
+class PanelTests(unittest.TestCase):
+    def nav(self, age=0, active=True, off=False, route=True):
+        meta=N(received_mono_s=100-age)
+        return N(status=N(meta=meta,guidance_active=active,off_route=off,route_present=route),
+                 route=N(meta=meta),current=N(meta=meta))
+    def test_route_state(self):
+        for n in (None,self.nav(11),self.nav(active=False),self.nav(off=True),self.nav(route=False),self.nav(-1)):
+            self.assertFalse(valid_route(n,100))
+            self.assertEqual(choose_panel("auto",0,0,2,7,n,100),2)
+        self.assertTrue(valid_route(self.nav(),100))
+        self.assertEqual(choose_panel("auto",0,0,2,7,self.nav(),100),7)
+    def test_manual_and_legacy(self):
+        self.assertEqual(panel_choice({}),"legacy")
+        self.assertEqual(panel_choice({"hud_theme":"ar"}),"auto")
+        self.assertEqual(choose_panel("monitor",7,0,2,7,self.nav(),100),2)
+        self.assertEqual(choose_panel("navigation",0,0,2,7,None,100),7)
+        self.assertEqual(choose_panel("auto",3,0,2,7,None,100),3)
+        self.assertEqual(choose_panel("legacy",0,0,2,7,self.nav(),100),0)
+    def test_frame(self):
+        self.assertEqual(frame_style("original",12,1,(1,2,3)),(12,1,(1,2,3)))
+        self.assertEqual(len({frame_style(t,12,1,(1,2,3)) for t in PALETTES}),6)
+        self.assertTrue(all(.9<=speed_scale(t)<=1.05 for t in THEMES))
+    def test_stale_map(self):
+        @dataclass(frozen=True)
+        class State:
+            navi_live: object
+            navi_dashboard: object
+        s=State(self.nav(11),object())
+        self.assertIsNone(sanitized_navigation(s,100).navi_live)
+        self.assertIsNone(sanitized_navigation(s,100).navi_dashboard)
 
 if __name__ == "__main__":
     unittest.main()

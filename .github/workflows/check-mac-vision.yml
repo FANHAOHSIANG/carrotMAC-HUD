@@ -1,5 +1,7 @@
 name: Mac Vision HUD integration
 on:
+  push:
+    branches: [test/current-hud-themes-20261202]
   pull_request:
     branches: [main]
     paths:
