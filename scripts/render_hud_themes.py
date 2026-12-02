@@ -22,7 +22,7 @@ state=replace(sim.update(SimulatorInput(),.05),onroad=True,gear_text='D',
               speed_kph=58.,cruise_kph=65,speed_limit_kph=60,speed_limit_source='v',
               live_brake_lamps=False,detected_vehicles=(DetectedVehicle('L1',24.,0.,source='radarState',primary=True,absolute_speed_kph=54.),))
 # Explicitly synthetic geometry exercises the material path, not inferred data.
-# The same fixture is used across all seven themes.
+# The same fixture is used across all eleven themes.
 def line(offset):
     return tuple(ModelPathPoint(float(d),float(offset)) for d in range(0,81,4))
 state=replace(state,speed_kph=72.,cruise_kph=80,speed_limit_kph=80,
@@ -197,7 +197,7 @@ try:
     for i,theme in enumerate(style.PALETTES):
         with Image.open(out/(theme+"-navigation.png")) as im:
             sheet.paste(im.crop((390,0,1240,462)),(0,462*i))
-    sheet.save(out/"road-detail-six.png",optimize=True)
+    sheet.save(out/"road-detail-all.png",optimize=True)
     (out/"verification.json").write_text(json.dumps({"offline":True,"size":[1920,462],"switch_checks":checks,
         "distinct_monitor_images":len(monitor_hashes),"images":sorted(p.name for p in out.glob("*.png")),
         "note":"synthetic navigation and car state; system monitor may show runner-local metrics; not Mac or vehicle validation"},indent=2))

@@ -87,7 +87,7 @@ class PanelTests(unittest.TestCase):
             self.assertTrue(x>=1136 and x+w<=1904 and y>=0 and y+h<=480)
     def test_scene_art(self):
         self.assertIsNone(scene_art("original"))
-        self.assertEqual(len({scene_art(t) for t in PALETTES}),6)
+        self.assertEqual(len({scene_art(t) for t in PALETTES}),10)
         self.assertEqual(scene_art("minimal")[0],(0,0,0))
     def test_fade_never_extends_observed_surface(self):
         for n in (0,1,2,8,9,49,100):
@@ -172,7 +172,7 @@ class PanelTests(unittest.TestCase):
             self.assertGreater(path_art_opacity(t,.5,.5),100)
     def test_guide_art_bounds(self):
         self.assertIsNone(guide_art("original"))
-        self.assertEqual(len({guide_art(t) for t in PALETTES}),6)
+        self.assertEqual(len({guide_art(t) for t in PALETTES}),10)
         for t in PALETTES:
             w,fill,arrow,alpha=guide_art(t)
             self.assertTrue(2.<w<3. and .5<alpha<=1.)
