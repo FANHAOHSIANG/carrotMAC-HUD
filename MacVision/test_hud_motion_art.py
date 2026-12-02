@@ -36,3 +36,22 @@ class MotionArtTests(unittest.TestCase):
                 self.assertLessEqual(alpha,65)
             self.assertEqual(effect_lines(self.state(),(False,False),1.,level,offline_demo=True),())
         self.assertTrue(effect_lines(self.state(onroad=False),(False,False),1.,"demo",offline_demo=True))
+
+    def test_remote_motion(self):
+        import base64
+        from hud_style import remote_motion
+        def enc(n):
+            return base64.b64encode(str(n).encode()).decode()
+        local=dict(level="low",motion=True,turn=False,hazard=True,night=True)
+        self.assertEqual(remote_motion({},local),local)
+        values=dict(ClusterHudMotionLevel=enc(3),ClusterHudMotionTurn=enc(2),
+                    ClusterHudMotionAccel=enc(1),ClusterHudMotionHazard=enc(0))
+        self.assertEqual(remote_motion(values,local),dict(level="medium",motion=False,turn=True,hazard=True,night=True))
+        self.assertEqual(remote_motion({"ClusterHudMotionLevel":enc(1)},local)["level"],"off")
+        for bad in ("!",enc(4),enc("03"),True):
+            self.assertEqual(remote_motion({"ClusterHudMotionLevel":bad},local),local)
+    def test_outward_chevrons(self):
+        left=effect_lines(self.state(left_signal=True),(True,False),1.,"medium")
+        right=effect_lines(self.state(right_signal=True),(False,True),1.,"medium")
+        self.assertLess(left[0][2],left[0][0])
+        self.assertGreater(right[0][2],right[0][0])

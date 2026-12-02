@@ -10,11 +10,14 @@ class NewThemesTests(unittest.TestCase):
         for theme in h.NEW_THEMES:
             self.assertEqual(h.theme_choice({"hud_theme":theme}), theme)
             local=(theme,"auto",False,14)
-            for value in (0,8,11,99):
+            for value in (0,12,99):
                 packet={"ClusterMacHudStyle":base64.b64encode(str(value).encode()).decode()}
                 self.assertEqual(h.remote_appearance(packet,local),local)
             packet={"ClusterMacHudStyle":base64.b64encode(b"7").decode()}
             self.assertEqual(h.remote_appearance(packet,local)[0],"hyundai")
+        for number,theme in enumerate(h.NEW_THEMES,8):
+            packet={"ClusterMacHudStyle":base64.b64encode(str(number).encode()).decode()}
+            self.assertEqual(h.remote_appearance(packet,("original","legacy",False,14))[0],theme)
     def test_distinct_bounded_instrument_art(self):
         segments=[h.instrument_segments(theme) for theme in h.NEW_THEMES]
         self.assertEqual(len(set(segments)),4)

@@ -45,8 +45,8 @@ def effect_lines(state,lights,now,level="off",motion=True,turn=True,hazard=True,
                 dx=.014 if side==0 else -.014
                 for i in range(5):
                     y=.12+i*.16
-                    line(x,y,x+dx,y+.035,2.,AMBER,cap*(1.-i*.09))
-                    line(x,y+.085,x+dx,y+.05,2.,AMBER,cap*(1.-i*.09))
+                    line(x+dx,y,x,y+.0425,2.,AMBER,cap*(1.-i*.09))
+                    line(x+dx,y+.085,x,y+.0425,2.,AMBER,cap*(1.-i*.09))
                 line(x,.08,x,.92,2.,AMBER,cap)
         return tuple(result)
     if not motion or gear!="D":

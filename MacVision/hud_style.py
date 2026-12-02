@@ -572,6 +572,7 @@ PHOTO_OPACITY = background_opacity(read_config())
 # Existing JetLink read-only display snapshot. No C4 writes, new network
 # listener or model-control messages. Zero in a web setting means local.
 _REMOTE_LOCAL = (HUD_THEME, HUD_PANEL, PHOTO_ENABLED, PHOTO_OPACITY)
+_REMOTE_MOTION_LOCAL = dict(MOTION_OPTIONS)
 _remote_next = 0.
 
 def remote_appearance(values, local):
@@ -591,12 +592,37 @@ def remote_appearance(values, local):
             return fallback
         return options[n-1] if 1<=n<=len(options) else fallback
     theme,panel,photo,opacity=local
-    selected=choice("ClusterMacHudStyle",LEGACY_THEMES,theme)
+    selected=choice("ClusterMacHudStyle",THEMES,theme)
     default_panel=("auto" if theme=="original" and selected!="original" and panel=="legacy"
                    else panel)
     return (selected,choice("ClusterMacHudPanel",PANEL_MODES,default_panel),
             choice("ClusterMacHudPhoto",(False,True),photo),
             choice("ClusterMacHudPhotoOpacity",(10,14,18),opacity))
+
+def remote_motion(values, local):
+    """Validated display snapshot options. 0 / absent preserves local."""
+    import base64
+    result=dict(local)
+    if not isinstance(values,dict):
+        return result
+    for key,option,choices in (
+            ("ClusterHudMotionLevel","level",("off","low","medium")),
+            ("ClusterHudMotionAccel","motion",(False,True)),
+            ("ClusterHudMotionTurn","turn",(False,True)),
+            ("ClusterHudMotionHazard","hazard",(False,True))):
+        encoded=values.get(key)
+        if not isinstance(encoded,str) or len(encoded)>16:
+            continue
+        try:
+            raw=base64.b64decode(encoded,validate=True)
+        except (ValueError,TypeError):
+            continue
+        if raw in tuple(str(i).encode() for i in range(1,len(choices)+1)):
+            result[option]=choices[int(raw)-1]
+    # Web overrides may not disable the conservative brightness limit.
+    if result.get("level") not in ("off","low","medium"):
+        result["level"]="off"
+    return result
 
 def refresh_remote(now=None):
     """Apply a complete fresh snapshot at a display-only polling boundary."""
@@ -626,6 +652,7 @@ def refresh_remote(now=None):
         # Do not flicker or blank the UI on a USB disconnect. Retain the last
         # settings until the next fresh settings packet; old hosts use local.
         HUD_THEME,HUD_PANEL,PHOTO_ENABLED,PHOTO_OPACITY=remote_appearance(settings,_REMOTE_LOCAL)
+        MOTION_OPTIONS.update(remote_motion(settings,_REMOTE_MOTION_LOCAL))
     except (OSError,ValueError,TypeError,KeyError,AttributeError):
         return
 
