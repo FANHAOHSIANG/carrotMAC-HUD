@@ -30,8 +30,8 @@ class PaletteTests(unittest.TestCase):
         self.assertIs(apply_palette(base,dark,"original"),base)
     def test_six_distinct_presentations(self):
         dark = Theme()
-        self.assertEqual(len(THEMES),7)
-        self.assertEqual(len(set(PALETTES.values())),6)
+        self.assertEqual(len(THEMES),11)
+        self.assertEqual(len(set(PALETTES.values())),10)
         for name in PALETTES:
             result = apply_palette(dark,dark,name)
             self.assertEqual(result.path_body,dark.path_body)
@@ -59,7 +59,7 @@ class PanelTests(unittest.TestCase):
         self.assertEqual(choose_panel("legacy",0,0,2,7,self.nav(),100),0)
     def test_frame(self):
         self.assertEqual(frame_style("original",12,1,(1,2,3)),(12,1,(1,2,3)))
-        self.assertEqual(len({frame_style(t,12,1,(1,2,3)) for t in PALETTES}),6)
+        self.assertEqual(len({frame_style(t,12,1,(1,2,3)) for t in PALETTES}),10)
         self.assertTrue(all(.9<=speed_scale(t)<=1.05 for t in THEMES))
     def test_transition_keeps_initial_frame_stable(self):
         p, a = transition(None,2,100.)
@@ -75,7 +75,7 @@ class PanelTests(unittest.TestCase):
     def test_layouts_fit_native_panels(self):
         native=(85.,351.,249.,339.)
         self.assertEqual(speed_positions("original",18,295,304,113.6,native),(*native,1.))
-        self.assertEqual(len({speed_positions(t,18,295,304,113.6,native) for t in PALETTES}),6)
+        self.assertEqual(len({speed_positions(t,18,295,304,113.6,native) for t in PALETTES}),10)
         for name in THEMES:
             sx,sy,cx,cy,scale=speed_positions(name,18,295,304,113.6,native)
             self.assertTrue(18<sx<151 and 210<cx<322)

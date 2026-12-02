@@ -325,6 +325,17 @@ POLISH_HOOKS = (
      "            # Feather only the decorative texture; keep actual road and alert layers native.\n            from hud_style import photo_feather_mesh\n            x,y,bw,bh=box\n            rl.rl_set_texture(tex.id)\n            try:\n                rl.rl_begin(0x0007)  # RL_QUADS\n                try:\n                    for quad in photo_feather_mesh():\n                        for u,v,alpha in quad:\n                            rl.rl_color4ub(255,255,255,round(255*PHOTO_OPACITY/100.*alpha))\n                            rl.rl_tex_coord2f(u,v)\n                            rl.rl_vertex3f(x+bw*u,y+bh*v,0.)\n                finally:\n                    rl.rl_end()\n            finally:\n                rl.rl_set_texture(0)\n"),
 )
 
+
+# Additional reversible presentation layer; does not change control or source geometry.
+POLISH_HOOKS += (
+    ("        # Open instruments in the reference, not a bottom-left rectangular box.\n",
+     "        from hud_style import instrument_segments\n        segments = instrument_segments(choice)\n        if segments:\n            for ax,ay,bx,by,thick,alpha in segments:\n                line(ax,ay,bx,by,thick,alpha)\n            return\n        # Open instruments in the reference, not a bottom-left rectangular box.\n"),
+    ("        if HUD_THEME in (\"ar\",\"oem\",\"minimal\",\"tesla\",\"bmw\",\"hyundai\"):\n            if self._mac_reference_layout(state) and self._draw_mac_reference_route(state,HUD_THEME):\n",
+     "        from hud_style import FRAMES\n        if HUD_THEME in FRAMES:\n            if self._mac_reference_layout(state) and self._draw_mac_reference_route(state,HUD_THEME):\n"),
+    ("        self._rounded_rect(panel_x, panel_y, panel_w, panel_h, radius, theme.panel_bg, outline, border)\n",
+     "        self._rounded_rect(panel_x, panel_y, panel_w, panel_h, radius, theme.panel_bg, outline, border)\n        from hud_style import NEW_THEMES\n        if HUD_THEME in NEW_THEMES:\n            # Non-semantic top and side trim; preserve every existing status value.\n            a = min(136., panel_w*.2)\n            rl.draw_line_ex(rl.Vector2(panel_x+16.,panel_y+3.),rl.Vector2(panel_x+16.+a,panel_y+3.),3.,rl_color(outline,210))\n            rl.draw_line_ex(rl.Vector2(panel_x+3.,panel_y+18.),rl.Vector2(panel_x+3.,panel_y+panel_h-18.),2.,rl_color(outline,105))\n"),
+)
+
 # RemoteRoadCamera remembers its texture only after uploading the JPEG. Extend
 # its actual cache key for either known receiver revision, retaining the
 # receiver's original line for exact rollback. Other backends keep their legend.

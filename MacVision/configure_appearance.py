@@ -2,7 +2,7 @@
 import json, subprocess
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from hud_style import (CONFIG, PHOTO_PATH, THEMES, PANEL_MODES, STYLES,
+from hud_style import (CONFIG, PHOTO_PATH, THEMES, THEME_NAMES, PANEL_MODES, STYLES,
                        read_config, theme_choice, panel_choice, background_opacity)
 
 def ask(prompt, labels, current):
@@ -21,7 +21,7 @@ end run"""
 
 def main():
     data=read_config()
-    names=["現行原版","科技 AR","原廠風","極簡","類 Tesla","類 BMW","類 Hyundai"]
+    names=list(THEME_NAMES)
     t=THEMES[ask("HUD 風格",names,names[THEMES.index(theme_choice(data))])]
     modes=["沿用原版","自動（無導航監控／有導航導航）","固定監控","固定導航"]
     current=panel_choice(data) if t==theme_choice(data) else ("legacy" if t=="original" else "auto")

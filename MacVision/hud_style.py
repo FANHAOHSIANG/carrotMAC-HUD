@@ -15,7 +15,11 @@ PALETTES = {
     "bmw": ((6, 9, 18), (19, 27, 48), (35, 42, 59), (76, 94, 125)),
     "hyundai": ((4, 12, 15), (15, 30, 34), (31, 46, 49), (60, 92, 96)),
 }
-THEMES = ("original", *PALETTES)
+LEGACY_THEMES = ("original", *PALETTES)
+NEW_THEMES = ("premium", "technology", "clarity", "fusion")
+THEMES = LEGACY_THEMES + NEW_THEMES
+THEME_NAMES = ("現行原版", "科技 AR", "原廠風", "極簡", "類 Tesla", "類 BMW", "類 Hyundai",
+               "原廠高級感", "科技感", "資訊清楚", "綜合版")
 PANEL_MODES = ("legacy", "auto", "monitor", "navigation")
 # Radius, border width, non-semantic accent, speed text scale.
 FRAMES = {
@@ -67,7 +71,7 @@ def monitor_columns(choice, panel_x, panel_w):
     # Preserve native column widths (including CPU cores / health widgets).
     detail_w=474.
     health_w=panel_w-32.-10.-detail_w
-    if choice in ("tesla","bmw","hyundai"):
+    if choice in ("tesla","bmw","hyundai","premium","fusion"):
         health_x=panel_x+16.
         detail_x=health_x+health_w+10.
     else:
@@ -77,12 +81,12 @@ def monitor_columns(choice, panel_x, panel_w):
 
 def map_layout(choice, x, width, height):
     # Header locations are separate from map content; no fake route geometry.
-    if choice in ("ar","bmw"):
+    if choice in ("ar","bmw","technology"):
         # Dedicated vertical instruction area, larger distance and a map to its right.
         return dict(title=(x+18.,22.), text=(x+18.,106.), distance=(x+18.,64.),
                     text_w=200., dist_size=37., dist_anchor="left",
                     rect=(x+236.,40.,width-252.,height-72.))
-    if choice in ("tesla","hyundai"):
+    if choice in ("tesla","hyundai","premium","fusion"):
         # Horizontal map above a bottom navigation strip.
         return dict(title=(x+20.,22.),text=(x+20.,height-80.),distance=(x+width-22.,height-80.),
                     text_w=width-235.,dist_size=33.,dist_anchor="right",
@@ -133,7 +137,8 @@ def ambient_color(choice, x, y):
     horizon=math.exp(-((y-.34)/.23)**2)
     center=math.exp(-((x-.47)/.32)**2)
     blend=y*y*.72
-    gain={"ar":.16,"oem":.10,"tesla":.08,"bmw":.12,"hyundai":.14}[choice]
+    gain={"ar":.16,"oem":.10,"tesla":.08,"bmw":.12,"hyundai":.14,
+          "premium":.11,"technology":.16,"clarity":.07,"fusion":.13}[choice]
     return tuple(max(0,min(255,round(a*(1-blend)+b*blend+c*horizon*center*gain)))
                  for a,b,c in zip(top,bottom,accent))
 
@@ -271,18 +276,24 @@ def reference_speed(choice):
         "tesla": (128.,207.,144.,315.,304.,224.),
         "bmw": (154.,210.,164.,318.,322.,225.),
         "hyundai": (140.,210.,150.,318.,306.,224.),
+        "premium": (140.,210.,148.,318.,302.,224.),
+        "technology": (135.,208.,143.,315.,300.,224.),
+        "clarity": (138.,212.,145.,320.,299.,224.),
+        "fusion": (142.,210.,150.,317.,304.,224.),
     }.get(choice)
 
 def reference_card(choice):
     return {"ar":(460.,182.),"oem":(450.,166.),"minimal":(426.,158.),
-            "tesla":(448.,172.),"bmw":(488.,176.),"hyundai":(460.,172.)}[choice]
+            "tesla":(448.,172.),"bmw":(488.,176.),"hyundai":(460.,172.),
+            "premium":(482.,180.),"technology":(490.,182.),"clarity":(492.,184.),"fusion":(486.,182.)}[choice]
 
 def path_art_opacity(choice,u,t):
     # Opacity, not a drivable width. The forward endpoints never move.
     u=max(0.,min(1.,u)); t=max(0.,min(1.,t))
     edge=1.-abs(2.*u-1.)
     fade=min(1.,t/.08,(1.-t)/.12)
-    peak={"ar":170,"oem":148,"minimal":128,"tesla":168,"bmw":162,"hyundai":155}[choice]
+    peak={"ar":170,"oem":148,"minimal":128,"tesla":168,"bmw":162,"hyundai":155,
+          "premium":152,"technology":174,"clarity":145,"fusion":164}[choice]
     return round(peak*edge**(.35 if choice=="tesla" else .65)*max(0.,fade))
 
 # Reference-inspired path artwork, independent of the planner. Width is
@@ -297,6 +308,92 @@ GUIDE_ART = {
 }
 def guide_art(choice):
     return GUIDE_ART.get(choice)
+
+# New presentation-only profiles. Keep the seven legacy IDs and their data unchanged.
+# Existing scene geometry, vehicle states and warning colors remain native.
+PALETTES.update({
+    "premium": ((7,13,23),(22,34,48),(40,53,66),(103,129,153)),
+    "technology": ((2,9,19),(9,27,44),(29,51,68),(50,128,157)),
+    "clarity": ((8,11,15),(21,27,35),(42,48,56),(121,137,152)),
+    "fusion": ((5,12,24),(17,30,47),(35,51,70),(83,118,158)),
+})
+FRAMES.update({
+    "premium": (24.,2.6,(179,207,225),1.02),
+    "technology": (8.,3.2,(78,220,245),1.04),
+    "clarity": (6.,2.2,(206,221,235),1.05),
+    "fusion": (16.,2.8,(108,178,242),1.03),
+})
+ROAD_ACCENTS.update({
+    "premium": ((145,172,194),(18,35,48,192),(14,23,35,196),(18,55,88,90)),
+    "technology": ((75,185,211),(19,88,119,175),(8,28,47,196),(15,89,143,105)),
+    "clarity": ((153,168,181),(18,26,34,205),(12,19,25,196),(15,47,78,85)),
+    "fusion": ((115,166,202),(22,57,95,180),(10,25,44,196),(17,73,134,95)),
+})
+SPEED_LAYOUTS.update({
+    "premium": (.24,.49,.78,.40,1.02),
+    "technology": (.23,.45,.79,.37,1.04),
+    "clarity": (.23,.53,.78,.43,1.05),
+    "fusion": (.24,.50,.79,.39,1.03),
+})
+SCENE_ART.update({
+    "premium": ((6,12,22),(26,40,56),(164,194,217)),
+    "technology": ((2,8,18),(12,40,59),(66,211,241)),
+    "clarity": ((8,11,15),(24,33,42),(157,177,196)),
+    "fusion": ((5,11,24),(23,43,68),(100,171,238)),
+})
+MATERIALS.update({
+    "premium": ("silk",(0.,.12,.32,.5,.68,.88,1.),.93),
+    "technology": ("mesh",(0.,.10,.28,.5,.72,.90,1.),.90),
+    "clarity": ("asphalt",(0.,.2,.5,.8,1.),.97),
+    "fusion": ("satin",(0.,.12,.32,.5,.68,.88,1.),.96),
+})
+CARD_LAYOUTS.update({
+    "premium": ("glass",500.,306.,96.),
+    "technology": ("corners",490.,310.,94.),
+    "clarity": ("split",520.,306.,98.),
+    "fusion": ("capsule",510.,312.,96.),
+})
+RIBBON_PROFILES.update({
+    "premium": ((0.,.12,.32,.5,.68,.88,1.),.13,.85,.40),
+    "technology": ((0.,.08,.24,.5,.76,.92,1.),.12,.95,.78),
+    "clarity": ((0.,.16,.5,.84,1.),.25,.84,.25),
+    "fusion": ((0.,.10,.30,.5,.70,.90,1.),.10,.92,.55),
+})
+REFERENCE_SCENES.update({
+    "premium": (-12.8,4.7,19.,-.2,32.,2.05),
+    "technology": (-12.5,4.6,18.,-.2,32.,2.20),
+    "clarity": (-12.0,4.5,20.,-.2,32.,1.90),
+    "fusion": (-12.8,4.7,19.,-.2,32.,2.15),
+})
+GUIDE_ART.update({
+    "premium": (2.42,(31,119,190),(137,227,255),.86),
+    "technology": (2.78,(30,166,211),(114,247,255),.94),
+    "clarity": (2.28,(32,110,179),(132,224,255),.84),
+    "fusion": (2.62,(37,130,209),(125,235,255),.91),
+})
+
+def instrument_segments(choice):
+    """Static instrument perimeter art only; never a status, scale or gauge value."""
+    premium = ((30,105,350,105,2.5,180),(30,105,24,132,3.,180),
+               (24,132,24,337,2.,140),(24,337,40,363,3.,180),
+               (40,363,350,363,2.5,180),(42,115,338,115,1.,90),
+               (42,353,338,353,1.,90),(242,155,242,279,1.5,120))
+    technology = ((24,103,116,103,4.,215),(24,103,24,153,4.,215),
+                  (350,103,270,103,4.,215),(350,103,350,148,4.,215),
+                  (24,365,124,365,4.,215),(24,365,24,317,4.,215),
+                  (350,365,266,365,4.,215),(350,365,350,318,4.,215),
+                  (39,114,220,114,1.5,130),(39,354,220,354,1.5,130),
+                  (239,150,239,282,2.,150))
+    clarity = ((28,105,350,105,3.,205),(28,105,28,363,3.,205),
+               (28,363,350,363,3.,205),(350,105,350,363,2.,160),
+               (236,150,236,280,2.,170),(46,289,210,289,2.,135))
+    fusion = ((28,118,55,100,3.5,200),(55,100,340,100,2.5,180),
+              (28,118,28,341,2.5,170),(28,341,55,365,3.5,200),
+              (55,365,340,365,2.5,180),(40,115,333,115,1.,100),
+              (40,350,333,350,1.,100),(240,151,240,280,2.,150),
+              (340,100,353,125,3.,180),(353,341,340,365,3.,180))
+    return {"premium":premium,"technology":technology,
+            "clarity":clarity,"fusion":fusion}.get(choice, ())
 
 def visible_arrow_spans(start,end,ego_front):
     """Decorative chevrons fit ahead of ego, within the existing path only."""
@@ -488,7 +585,7 @@ def remote_appearance(values, local):
             return fallback
         return options[n-1] if 1<=n<=len(options) else fallback
     theme,panel,photo,opacity=local
-    selected=choice("ClusterMacHudStyle",THEMES,theme)
+    selected=choice("ClusterMacHudStyle",LEGACY_THEMES,theme)
     default_panel=("auto" if theme=="original" and selected!="original" and panel=="legacy"
                    else panel)
     return (selected,choice("ClusterMacHudPanel",PANEL_MODES,default_panel),
@@ -545,7 +642,7 @@ if __name__ == "__main__":
     number = select("車模  1 原廠像素  2 夜間黑鑽  3 大燈號", ("1", "2", "3"), str(STYLES.index(STYLE) + 1))
     arrows = select("懸浮方向箭頭  1 顯示  0 隱藏", ("0", "1"), str(int(SHOW_ARROWS)))
     limit = select("速限圓牌  1 顯示  0 隱藏", ("0", "1"), str(int(SHOW_LIMIT)))
-    theme = select("HUD 配色  1 現行  2 科技 AR  3 原廠  4 極簡  5 類 Tesla  6 類 BMW  7 類 Hyundai", tuple(str(n) for n in range(1, 8)), str(THEMES.index(HUD_THEME) + 1))
+    theme = select("HUD 風格  " + "  ".join(f"{i+1} {name}" for i,name in enumerate(THEME_NAMES)), tuple(str(n) for n in range(1, len(THEMES)+1)), str(THEMES.index(HUD_THEME) + 1))
     panel = select("右側資訊  1 沿用原版  2 自動  3 固定監控  4 固定導航", ("1","2","3","4"), str(PANEL_MODES.index(HUD_PANEL)+1) if HUD_THEME == THEMES[int(theme)-1] else ("1" if int(theme)==1 else "2"))
     CONFIG.parent.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile("w", dir=CONFIG.parent, delete=False) as output:
