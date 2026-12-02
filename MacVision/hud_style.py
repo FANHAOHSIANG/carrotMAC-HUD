@@ -95,6 +95,19 @@ def map_layout(choice, x, width, height):
                 text_w=width-240.,dist_size=30.,dist_anchor="right",
                 rect=(x+16.,94.,width-32.,height-132.))
 
+# Full-panel art direction; screen-space decoration is never a sensed object.
+SCENE_ART = {
+    "ar": ((2,12,22),(16,47,60),(38,178,204)),
+    "oem": ((8,15,24),(24,33,44),(119,164,194)),
+    "minimal": ((0,0,0),(0,0,0),(76,95,107)),
+    "tesla": ((12,16,23),(29,37,47),(77,129,196)),
+    "bmw": ((4,10,26),(20,37,65),(54,124,235)),
+    "hyundai": ((5,15,23),(28,53,65),(95,193,207)),
+}
+
+def scene_art(choice):
+    return SCENE_ART.get(choice)
+
 def panel_choice(data):
     mode = data.get("hud_panel")
     return mode if isinstance(mode, str) and mode in PANEL_MODES else ("legacy" if theme_choice(data) == "original" else "auto")

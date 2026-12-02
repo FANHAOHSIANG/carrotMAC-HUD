@@ -1,7 +1,7 @@
 """Pure presentation palette contract; no vehicle or graphical runtime."""
 from dataclasses import dataclass
 import unittest
-from hud_style import THEMES, PALETTES, theme_choice, apply_palette, choose_panel, panel_choice, valid_route, fresh, frame_style, speed_scale, sanitized_navigation, transition, speed_positions, monitor_columns, map_layout
+from hud_style import THEMES, PALETTES, theme_choice, apply_palette, choose_panel, panel_choice, valid_route, fresh, frame_style, speed_scale, sanitized_navigation, transition, speed_positions, monitor_columns, map_layout, scene_art
 from types import SimpleNamespace as N
 
 @dataclass(frozen=True)
@@ -85,6 +85,10 @@ class PanelTests(unittest.TestCase):
             layout=map_layout(name,1136,768,480)
             x,y,w,h=layout["rect"]
             self.assertTrue(x>=1136 and x+w<=1904 and y>=0 and y+h<=480)
+    def test_scene_art(self):
+        self.assertIsNone(scene_art("original"))
+        self.assertEqual(len({scene_art(t) for t in PALETTES}),6)
+        self.assertEqual(scene_art("minimal")[0],(0,0,0))
     def test_stale_map(self):
         @dataclass(frozen=True)
         class State:

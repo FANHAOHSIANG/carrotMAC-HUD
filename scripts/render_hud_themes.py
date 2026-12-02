@@ -11,7 +11,7 @@ sys.path[:0]=[str(root),str(root/'openpilot/selfdrive/carrot/cluster')]
 from cluster_renderer import ClusterUiRenderer
 from cluster_models import (SimulatorInput, NaviItemMeta, NaviLiveState, NaviSpeedInfo,
                             NaviTrafficLightInfo, NaviGuidanceInfo, NaviStatusInfo, NaviRouteInfo,
-                            NaviVehicleInfo, DetectedVehicle, ModelPathPoint)
+                            NaviVehicleInfo, DetectedVehicle, ModelPathPoint, LaneMarking)
 from cluster_simulator import ClusterSimulator
 import hud_style as style
 from cluster_config import CLUSTER_SCREEN_MODE_DEBUG_SYSTEM as MONITOR, CLUSTER_SCREEN_MODE_MAP_CARD as MAP_CARD
@@ -21,6 +21,19 @@ sim=ClusterSimulator()
 state=replace(sim.update(SimulatorInput(),.05),onroad=True,gear_text='D',
               speed_kph=58.,cruise_kph=65,speed_limit_kph=60,speed_limit_source='v',
               live_brake_lamps=False,detected_vehicles=(DetectedVehicle('L1',24.,0.,source='radarState',primary=True,absolute_speed_kph=54.),))
+# Explicitly synthetic geometry exercises the material path, not inferred data.
+# The same fixture is used across all seven themes.
+def line(offset):
+    return tuple(ModelPathPoint(float(d),float(offset)) for d in range(0,81,4))
+state=replace(state,speed_kph=72.,cruise_kph=80,speed_limit_kph=80,
+              left_road_edge_points=line(-5.4),right_road_edge_points=line(5.4),
+              left_road_edge_confidence=.95,right_road_edge_confidence=.95,
+              lanes=tuple(LaneMarking(offset,color=(225,230,235),style="dashed",model_points=line(offset*3.6))
+                          for offset in (-1.5,-.5,.5,1.5)),
+              model_path=line(0.),
+              detected_vehicles=(DetectedVehicle('L1',24.,0.,source='radarState',primary=True,absolute_speed_kph=68.),
+                                 DetectedVehicle('L3',17.,3.6,source='radarState',absolute_speed_kph=74.),
+                                 DetectedVehicle('L4',39.,-3.6,source='radarState',absolute_speed_kph=76.)))
 renderer=ClusterUiRenderer(width=1920,height=462,theme_mode='dark',screen_mode=0,language='zh-TW')
 renderer.open(hidden=True)
 
@@ -75,6 +88,9 @@ try:
         checks[theme] = {"monitor":MONITOR,"navigation":MAP_CARD,"cancel":MONITOR}
     style.HUD_THEME="ar"
     style.HUD_PANEL="auto"
+    # Verify missing geometry is not filled in.
+    missing=replace(state,left_road_edge_points=(),right_road_edge_points=())
+    still("ar-no-road-edge.png",replace(missing,navi_live=nav()))
     n=nav()
     still("ar-camera.png",replace(state,navi_live=n))
     n=nav()
