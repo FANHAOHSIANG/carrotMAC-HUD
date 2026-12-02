@@ -119,8 +119,9 @@ def road_fade_ranges(count):
 
 def compact_route_box(choice, panel_x, panel_w, height):
     # A compact navigation card occupies the same reserved information region.
-    width=min(panel_w-40.,460. if choice in ("ar","bmw") else 430.)
-    card_h=min(height-48.,300. if choice in ("ar","bmw") else 280.)
+    _,target_w,target_h,_=CARD_LAYOUTS[choice]
+    width=min(panel_w-40.,target_w)
+    card_h=min(height-48.,target_h)
     return panel_x+panel_w-width-22., (height-card_h)*.5, width, card_h
 
 def ambient_color(choice, x, y):
@@ -151,6 +152,60 @@ def scene_center_shift(choice, native_shift, compact_navigation, swapped, surrou
     # Center the existing scene within the available wide viewport; do not
     # transform vehicle coordinates or change the camera projection model.
     return min(native_shift,140.)
+
+# Different material algorithms, not a palette substitution. Fractions are
+# internal tessellation of an existing road strip, never additional boundaries.
+MATERIALS = {
+    "ar": ("mesh",(0.,.18,.5,.82,1.),.84),
+    "oem": ("asphalt",(0.,.14,.5,.86,1.),1.),
+    "minimal": ("void",(0.,1.),0.),
+    "tesla": ("matte",(0.,1.),.88),
+    "bmw": ("satin",(0.,.24,.5,.76,1.),1.),
+    "hyundai": ("silk",(0.,.08,.28,.5,.72,.92,1.),.94),
+}
+
+def road_material_spec(choice):
+    return MATERIALS.get(choice)
+
+def material_vertex(choice, rgb, alpha, t, u):
+    import math
+    t=max(0.,min(1.,t))
+    u=max(0.,min(1.,u))
+    spec=MATERIALS.get(choice)
+    if spec is None:
+        return (*rgb,alpha)
+    kind,_,opacity=spec
+    fade=min(1.,t/.12,(1.-t)/.24)
+    fade=fade*fade*(3.-2.*fade)
+    center=1.-abs(2.*u-1.)
+    if kind=="mesh":
+        gain=.43+.40*center
+    elif kind=="asphalt":
+        gain=.82+.18*center+.035*math.sin(t*71.)*math.sin(t*29.)
+    elif kind=="matte":
+        gain=.92
+    elif kind=="satin":
+        gain=.58+.46*center**2+.10*math.sin(math.pi*t)
+    elif kind=="silk":
+        gain=.55+.55*math.sin(math.pi*u)**.7
+    else:
+        gain=0.
+    return (*[max(0,min(255,round(c*gain))) for c in rgb],
+            round(max(0,min(255,alpha*fade*opacity))))
+
+# Navigation card structure: independent content positions and decorative form.
+# The original guidance, route and remaining time remain available in every style.
+CARD_LAYOUTS = {
+    "ar": ("corners",460.,296.,90.),
+    "oem": ("glass",440.,282.,92.),
+    "minimal": ("divider",420.,260.,84.),
+    "tesla": ("split",430.,292.,94.),
+    "bmw": ("angular",480.,300.,96.),
+    "hyundai": ("capsule",460.,288.,100.),
+}
+
+def card_spec(choice):
+    return CARD_LAYOUTS[choice]
 
 def scene_art(choice):
     return SCENE_ART.get(choice)

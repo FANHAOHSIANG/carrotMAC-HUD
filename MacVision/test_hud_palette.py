@@ -1,7 +1,7 @@
 """Pure presentation palette contract; no vehicle or graphical runtime."""
 from dataclasses import dataclass
 import unittest
-from hud_style import THEMES, PALETTES, theme_choice, apply_palette, choose_panel, panel_choice, valid_route, fresh, frame_style, speed_scale, sanitized_navigation, transition, speed_positions, monitor_columns, map_layout, scene_art, road_fade_ranges, compact_route_box, ambient_color, surface_vertex_color, scene_center_shift
+from hud_style import THEMES, PALETTES, theme_choice, apply_palette, choose_panel, panel_choice, valid_route, fresh, frame_style, speed_scale, sanitized_navigation, transition, speed_positions, monitor_columns, map_layout, scene_art, road_fade_ranges, compact_route_box, ambient_color, surface_vertex_color, scene_center_shift, road_material_spec, material_vertex, card_spec
 from types import SimpleNamespace as N
 
 @dataclass(frozen=True)
@@ -121,6 +121,21 @@ class PanelTests(unittest.TestCase):
         self.assertEqual(scene_center_shift("ar",396.,False,False,False),396.)
         self.assertEqual(scene_center_shift("ar",396.,True,True,False),396.)
         self.assertEqual(scene_center_shift("ar",396.,True,False,True),396.)
+    def test_theme_components_are_independent(self):
+        self.assertIsNone(road_material_spec("original"))
+        self.assertEqual(len({road_material_spec(t)[0] for t in PALETTES}),6)
+        self.assertEqual(len({card_spec(t)[0] for t in PALETTES}),6)
+        for t in PALETTES:
+            _,bands,opacity=road_material_spec(t)
+            self.assertEqual((bands[0],bands[-1]),(0.,1.))
+            self.assertTrue(all(a<b for a,b in zip(bands,bands[1:])))
+            self.assertTrue(0<=opacity<=1)
+            for y in (0.,.2,.5,1.):
+                for x in bands:
+                    self.assertTrue(all(0<=c<=255 for c in material_vertex(t,(50,60,70),230,y,x)))
+            self.assertEqual(material_vertex(t,(50,60,70),230,0.,.5)[3],0)
+            self.assertEqual(material_vertex(t,(50,60,70),230,1.,.5)[3],0)
+        self.assertEqual(material_vertex("minimal",(50,60,70),230,.5,.5)[3],0)
     def test_stale_map(self):
         @dataclass(frozen=True)
         class State:

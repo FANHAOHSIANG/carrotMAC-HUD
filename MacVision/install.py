@@ -230,6 +230,21 @@ SCENE_FINISH_HOOKS = (
      "        side_gauge_offset_x = self._side_gauge_offset_design_x(screen_mode)\n        from hud_style import HUD_THEME\n        if (HUD_THEME != \"original\" and screen_mode == CLUSTER_SCREEN_MODE_MAP_CARD\n                and not self._panel_swap_active() and not state.surround_view_active\n                and not cluster_camera_view_is_road_camera(state.camera_view_mode)):\n            # Keep native gauges outside the recentered world rather than hiding them.\n            tpms_offset_x += 230.\n            side_gauge_offset_x += 230.\n        rl.rl_push_matrix()\n"),
 )
 
+THEME_COMPONENT_HOOKS = (
+    ("    def _draw_mac_smooth_surface(self, strip: MeshStrip) -> None:\n",
+     "    def _draw_mac_theme_surface(self, strip: MeshStrip) -> None:\n        from hud_style import HUD_THEME,road_material_spec,material_vertex\n        spec=road_material_spec(HUD_THEME)\n        n=min(len(strip.left),len(strip.right))\n        if spec is None or n<2:\n            return\n        kind,bands,_=spec\n        if kind==\"void\":\n            return\n        def point(i,u):\n            a,b=strip.left[i],strip.right[i]\n            return Vec3(a.x+(b.x-a.x)*u+strip.x_offset_m,\n                        a.y+(b.y-a.y)*u,a.z+(b.z-a.z)*u)\n        def vertex(i,u):\n            p=point(i,u)\n            rl.rl_color4ub(*material_vertex(HUD_THEME,strip.color[:3],strip.color[3],i/(n-1),u))\n            rl.rl_vertex3f(p.x,p.y,p.z)\n        rl.rl_disable_backface_culling()\n        try:\n            rl.rl_begin(0x0004)\n            try:\n                for i in range(n-1):\n                    for a,b in zip(bands,bands[1:]):\n                        for j,u in ((i,a),(i,b),(i+1,b),(i,a),(i+1,b),(i+1,a)):\n                            vertex(j,u)\n            finally:\n                rl.rl_end()\n            # AR mesh material: faint short cross strokes inside the known\n            # surface only. No vertical obstacles, extra lane lines or path arrows.\n            if kind==\"mesh\":\n                rl.rl_begin(0x0001)\n                try:\n                    for i in range(3,n-3,4):\n                        alpha=round(30*min(1.,i/8.,(n-1-i)/8.))\n                        for a,b in ((.14,.21),(.43,.57),(.79,.86)):\n                            rl.rl_color4ub(61,190,209,alpha)\n                            for u in (a,b):\n                                p=point(i,u)\n                                rl.rl_vertex3f(p.x,p.y,p.z+.002)\n                finally:\n                    rl.rl_end()\n        finally:\n            rl.rl_enable_backface_culling()\n\n    def _draw_mac_card_shell(self, choice,x,y,w,h,theme,accent,radius,border) -> None:\n        from hud_style import card_spec\n        kind,_,_,header=card_spec(choice)\n        def line(a,b,c,d,weight=1.5,alpha=170,rgb=accent):\n            rl.draw_line_ex(rl.Vector2(x+a,y+b),rl.Vector2(x+c,y+d),\n                            weight,rl_color(rgb,alpha))\n        if kind==\"divider\":\n            line(0,0,0,h,1.5,145)\n            line(16,header,w-18,header,1.,95)\n        elif kind==\"corners\":\n            self._rounded_rect(x,y,w,h,10.,(*theme.panel_bg[:3],176),None,0.)\n            for a,b,c,d in ((0,0,54,0),(0,0,0,34),(w,0,w-54,0),(w,0,w,34),\n                            (0,h,54,h),(0,h,0,h-34),(w,h,w-54,h),(w,h,w,h-34)):\n                line(a,b,c,d,3.,210)\n            line(20,header,w-20,header,1.5,130)\n        elif kind==\"angular\":\n            self._rounded_rect(x,y,w,h,3.,(*theme.panel_bg[:3],220),None,0.)\n            line(0,h-18,0,34,4.,195)\n            line(0,34,30,0,4.,220)\n            line(30,0,w,0,2.,150)\n            line(0,h-18,20,h,4.,230,(246,149,48))\n            line(20,h,w*.58,h,4.,230,(246,149,48))\n            line(20,header,w-20,header,1.,130)\n        elif kind==\"split\":\n            self._rounded_rect(x,y,w,header+2.,24.,(*theme.panel_bg[:3],242),None,0.)\n            self._rounded_rect(x,y+header+8.,w,h-header-8.,22.,(*theme.panel_bg[:3],230),theme.faint,1.)\n        elif kind==\"capsule\":\n            self._rounded_rect(x,y,w,h,36.,(*theme.panel_bg[:3],206),accent,1.5)\n            line(30,header,w-30,header,1.,100)\n            line(40,4,w-40,4,3.,95)\n        else:\n            self._rounded_rect(x,y,w,h,20.,(*theme.panel_bg[:3],218),theme.faint,1.5)\n            line(20,header,w-20,header,1.,100)\n\n    def _draw_mac_smooth_surface(self, strip: MeshStrip) -> None:\n"),
+    ("            self._draw_mac_smooth_surface(scene.road_surface)\n            for strip in scene.highlight_lanes:\n",
+     "            self._draw_mac_theme_surface(scene.road_surface)\n            for strip in scene.highlight_lanes:\n"),
+    ("        if choice == \"minimal\":\n            rl.draw_line_ex(rl.Vector2(x,y),rl.Vector2(x,y+h),1.5,rl_color(accent,150))\n        else:\n            self._rounded_rect(x,y,w,h,radius+5.,(*theme.panel_bg[:3],230),accent,border)\n        rl.draw_line_ex(rl.Vector2(x+20.,y+98.),rl.Vector2(x+w-20.,y+98.),1.,rl_color(accent,120))\n",
+     "        from hud_style import card_spec\n        kind,_,_,header=card_spec(choice)\n        self._draw_mac_card_shell(choice,x,y,w,h,theme,accent,radius,border)\n"),
+    ("            self._draw_navi_turn_icon(g.turn_type,x+52.,y+49.,68.)\n",
+     "            self._draw_navi_turn_icon(g.turn_type,x+52.,y+header*.5,60. if kind=='divider' else 68.)\n"),
+    ("            self._draw_text(self._format_navi_distance(g.distance_m),x+105.,y+33.,42.,theme.text)\n            self._draw_text(self._ellipsize_text(wording,24.,w-125.),x+105.,y+76.,24.,theme.text)\n",
+     "            self._draw_text(self._format_navi_distance(g.distance_m),x+105.,y+header*.33,44. if kind=='divider' else 42.,theme.text)\n            self._draw_text(self._ellipsize_text(wording,24.,w-125.),x+105.,y+header*.78,24.,theme.text)\n"),
+    ("        map_rect=rl.Rectangle(x+20.,y+111.,w-40.,h-162.)\n",
+     "        map_rect=rl.Rectangle(x+20.,y+header+12.,w-40.,h-header-62.)\n"),
+)
+
 # RemoteRoadCamera remembers its texture only after uploading the JPEG. Extend
 # its actual cache key for either known receiver revision, retaining the
 # receiver's original line for exact rollback. Other backends keep their legend.
@@ -309,6 +324,8 @@ def install(dest, remove):
             '            draw_mac_vision(self, state, scene.scene_shift_x_m, EGO_FORWARD_M, scene.vehicles[1:])\n', '')
         marker, installed = LEGACY_CAR_MARKER
         source = source.replace(installed, marker)
+        for before, after in reversed(THEME_COMPONENT_HOOKS):
+            source = source.replace(after, before)
         for before, after in reversed(SCENE_FINISH_HOOKS):
             source = source.replace(after, before)
         for before, after in reversed(FINISH_HOOKS):
@@ -363,6 +380,10 @@ def install(dest, remove):
             for before, after in SCENE_FINISH_HOOKS:
                 if source.count(before) != 1:
                     raise ValueError("HUD scene finish hook missing or ambiguous: " + before.strip())
+                source = source.replace(before, after)
+            for before, after in THEME_COMPONENT_HOOKS:
+                if source.count(before) != 1:
+                    raise ValueError("HUD theme component hook missing or ambiguous: " + before.strip())
                 source = source.replace(before, after)
             for name in MODULES:
                 writes[name] = (SRC / name).read_bytes()

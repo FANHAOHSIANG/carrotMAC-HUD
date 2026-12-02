@@ -87,6 +87,12 @@ try:
         assert renderer._effective_screen_mode(s)==MONITOR
         still(theme+"-cancel.png",s)
         checks[theme] = {"monitor":MONITOR,"navigation":MAP_CARD,"cancel":MONITOR}
+    # Each style also captures the same scenario without measured road edges.
+    for theme in style.PALETTES:
+        style.HUD_THEME=theme
+        style.HUD_PANEL="auto"
+        empty=replace(state,left_road_edge_points=(),right_road_edge_points=())
+        still(theme+"-missing-road.png",replace(empty,navi_live=nav()))
     style.HUD_THEME="ar"
     style.HUD_PANEL="auto"
     # Verify missing geometry is not filled in.
