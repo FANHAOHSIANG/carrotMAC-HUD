@@ -1,7 +1,7 @@
 """Pure presentation palette contract; no vehicle or graphical runtime."""
 from dataclasses import dataclass
 import unittest
-from hud_style import THEMES, PALETTES, theme_choice, apply_palette, choose_panel, panel_choice, valid_route, fresh, frame_style, speed_scale, sanitized_navigation, transition, speed_positions, monitor_columns, map_layout, scene_art, road_fade_ranges, compact_route_box, ambient_color, surface_vertex_color, scene_center_shift, road_material_spec, material_vertex, card_spec, ribbon_bands, ribbon_color
+from hud_style import THEMES, PALETTES, theme_choice, apply_palette, choose_panel, panel_choice, valid_route, fresh, frame_style, speed_scale, sanitized_navigation, transition, speed_positions, monitor_columns, map_layout, scene_art, road_fade_ranges, compact_route_box, ambient_color, surface_vertex_color, scene_center_shift, road_material_spec, material_vertex, card_spec, ribbon_bands, ribbon_color, reference_scene, reference_speed, reference_card, path_art_opacity
 from types import SimpleNamespace as N
 
 @dataclass(frozen=True)
@@ -154,6 +154,22 @@ class PanelTests(unittest.TestCase):
                 self.assertTrue(all(0<=c<=255 for c in backing))
                 self.assertLessEqual(backing[3],native[3])
         self.assertGreater(len({ribbon_color(t,"backing",native,accent,.3) for t in PALETTES}),4)
+    def test_reference_composition(self):
+        self.assertIsNone(reference_scene("original"))
+        self.assertIsNone(reference_speed("original"))
+        for t in PALETTES:
+            y,z,ty,tz,fov,width=reference_scene(t)
+            self.assertLess(y,0.)
+            self.assertGreater(ty,0.)
+            self.assertTrue(3.5<z<6. and 29.<fov<35. and 1.<width<2.5)
+            sx,sy,cx,cy,lx,ly=reference_speed(t)
+            self.assertTrue(80<sx<180 and 190<sy<240 and 290<cy<340 and 270<lx<340)
+            w,h=reference_card(t)
+            self.assertTrue(400<w<500 and 140<h<200)
+            self.assertEqual(path_art_opacity(t,.5,0.),0)
+            self.assertEqual(path_art_opacity(t,.5,1.),0)
+            self.assertEqual(path_art_opacity(t,0.,.5),0)
+            self.assertGreater(path_art_opacity(t,.5,.5),100)
     def test_stale_map(self):
         @dataclass(frozen=True)
         class State:

@@ -248,6 +248,43 @@ def ribbon_color(choice, layer, native, accent, u):
     rgb=tuple(round(a*(1.-amount)+b*amount) for a,b in zip(native[:3],accent[:3]))
     return (*rgb,round(native[3]*(edge+(core-edge)*glow)))
 
+# Reference image art direction, in design coordinates. Camera parameters
+# only affect the synthetic 3D viewer, never model points or car control.
+# eye Y, eye Z, target Y, target Z, vertical FOV, path artwork width multiplier
+REFERENCE_SCENES = {
+    "ar": (-12.5,4.6,18.,-.2,32.,2.20),
+    "oem": (-12.0,4.5,20.,-.2,32.,2.00),
+    "minimal": (-12.5,4.6,19.,-.2,32.,1.72),
+    "tesla": (-12.8,4.8,19.,-.2,33.,2.05),
+    "bmw": (-12.2,4.4,21.,-.2,31.,2.28),
+    "hyundai": (-12.8,4.7,19.,-.2,32.,2.15),
+}
+def reference_scene(choice):
+    return REFERENCE_SCENES.get(choice)
+
+def reference_speed(choice):
+    # speed / set / speed limit positions, open instrument composition.
+    return {
+        "ar": (136.,211.,148.,315.,307.,224.),
+        "oem": (140.,208.,150.,318.,306.,225.),
+        "minimal": (126.,211.,139.,316.,310.,225.),
+        "tesla": (128.,207.,144.,315.,304.,224.),
+        "bmw": (154.,210.,164.,318.,322.,225.),
+        "hyundai": (140.,210.,150.,318.,306.,224.),
+    }.get(choice)
+
+def reference_card(choice):
+    return {"ar":(460.,182.),"oem":(450.,166.),"minimal":(426.,158.),
+            "tesla":(448.,172.),"bmw":(488.,176.),"hyundai":(460.,172.)}[choice]
+
+def path_art_opacity(choice,u,t):
+    # Opacity, not a drivable width. The forward endpoints never move.
+    u=max(0.,min(1.,u)); t=max(0.,min(1.,t))
+    edge=1.-abs(2.*u-1.)
+    fade=min(1.,t/.08,(1.-t)/.12)
+    peak={"ar":170,"oem":148,"minimal":128,"tesla":168,"bmw":162,"hyundai":155}[choice]
+    return round(peak*edge**(.35 if choice=="tesla" else .65)*max(0.,fade))
+
 def scene_art(choice):
     return SCENE_ART.get(choice)
 

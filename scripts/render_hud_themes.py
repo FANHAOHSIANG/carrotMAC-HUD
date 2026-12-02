@@ -83,6 +83,7 @@ try:
         ns = replace(s,navi_live=nav())
         assert renderer._effective_screen_mode(ns)==MAP_CARD
         assert abs(renderer._world_view_shift_design_x(ns)-140.)<.01
+        assert renderer._mac_reference_layout(ns)
         still(theme+"-navigation.png",ns)
         assert renderer._effective_screen_mode(s)==MONITOR
         still(theme+"-cancel.png",s)
