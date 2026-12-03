@@ -5,3 +5,5 @@ Default off. Mac appearance.json: motion_level = "low" or "medium"; optional boo
 Mac: Configure-HUD.command now offers the off/low/medium choice and individual toggles for AR and technology. CI captures five synthetic native-renderer motion scenarios and one off baseline. The C4 trial remains default-off and not installed on the device.
 
 Shared Web display parameters: ClusterHudMotionLevel (0 local / C4 off, 1 off, 2 low, 3 medium); ClusterHudMotionAccel, ClusterHudMotionTurn, ClusterHudMotionHazard (0 local/default, 1 off, 2 on). Existing style IDs 1–7 are unchanged; 8–11 select premium, technology, clarity and fusion. Requires corresponding C4 snapshot support; local settings remain available on older C4 hosts.
+
+The native renderer preview CI now exports a 48-frame cinematic-offline-demo.gif and six full-resolution cinematic stills (cruise, acceleration, deceleration, left, right, hazard). Strong bloom and perspective streaks exist only in scripts/cinematic_hud_demo.py, not in the installed HUD or C4 renderer. Synthetic speed and native signal phase match the captured frames. The GIF is an offline visual study, not real vehicle telemetry.

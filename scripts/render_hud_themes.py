@@ -185,6 +185,17 @@ try:
     finally:
         style.MOTION_OPTIONS.clear()
         style.MOTION_OPTIONS.update(saved_motion)
+    # Strong cinematic effects are isolated in an offline-only image exporter.
+    from cinematic_hud_demo import export_cinematic
+    style.HUD_THEME="technology"
+    style.HUD_PANEL="auto"
+    saved_motion=dict(style.MOTION_OPTIONS)
+    try:
+        style.MOTION_OPTIONS["level"]="off"
+        export_cinematic(out,capture,state,replace)
+    finally:
+        style.MOTION_OPTIONS.clear()
+        style.MOTION_OPTIONS.update(saved_motion)
     # Every individual screenshot must match the physical target panel.
     for file in out.glob("*.png"):
         with Image.open(file) as im:
