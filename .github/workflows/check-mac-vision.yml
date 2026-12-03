@@ -79,6 +79,7 @@ jobs:
               sudo timeout 120s apt-get -o Acquire::Retries=0 -o Acquire::http::Timeout=20 install -y --no-install-recommends "${missing[@]}"
             fi
             python -m pip install --timeout 20 --retries 2 raylib==5.5.0.4 numpy Pillow fonttools==4.61.1
+            python -m unittest discover -s scripts -p 'test_cinematic_lane_effect.py' -v
             python MacVision/hud_cjk_font.py
             timeout 480s xvfb-run -a -s '-screen 0 1920x462x24' python -u scripts/render_hud_themes.py /tmp/carrot hud-preview
           fi

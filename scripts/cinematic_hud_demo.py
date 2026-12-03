@@ -1,16 +1,51 @@
 """Offline animated visual study from native-rendered synthetic HUD frames.
 Never imported by the vehicle renderer; no network, vehicle inputs or control.
 """
-from PIL import Image, ImageDraw, ImageFont, ImageFilter
-import math
+from PIL import Image, ImageDraw, ImageFilter, ImageChops
 from pathlib import Path
+
+# Calibrated to the existing 1920x462 synthetic straight-road fixture.
+# Not a live road estimator; do not reuse these screen-space coordinates
+# for curved roads, other layouts, real telemetry, or vehicle control.
+def lane_effect_mask(size):
+    w,h=size
+    mask=Image.new("L",size)
+    d=ImageDraw.Draw(mask)
+    # Reserve speed/limit widgets, the entire right information panel,
+    # vehicle bodies and the upper header. Separate strips on each side.
+    for points in (
+        ((.268,.34),(.280,.34),(.216,.66),(.195,.95),(.183,.95),(.183,.75)),
+        ((.310,.34),(.324,.34),(.522,.95),(.456,.95),(.376,.67)),
+    ):
+        d.polygon([(round(x*w),round(y*h)) for x,y in points],fill=255)
+    return mask
+
+def lane_streaks(draw,size,phase,strength,kind):
+    w,h=size
+    rgb=(41,209,255) if kind=="accel" else (255,156,64) if kind=="decel" else (54,133,207)
+    # Perspective-aligned streams on both road shoulders, never across the
+    # central vehicle or the instruments. Flow recedes on deceleration.
+    for side in (-1,1):
+        for j in range(4):
+            for k in range(5):
+                p=(k/5 + phase*.45*(1 if kind!="decel" else -1))%1
+                start=.10+.76*p
+                end=min(1.,start+.045+.21*strength)
+                def point(t):
+                    y=.34+.61*t
+                    x=(.274-(.071+j*.007)*t if side<0
+                       else .317+(.141+j*.015)*t)
+                    return (round(w*x),round(h*y))
+                alpha=round((45+165*strength)*(.35+.65*p))
+                draw.line([point(start),point(end)],fill=(*rgb,alpha),
+                          width=max(1,round(1+3*strength)))
+    return rgb
 
 def glow_frame(base, phase, strength, kind):
     """Phase in [0,1]; strong cinematic light only in offline export."""
     w,h=base.size
     layer=Image.new("RGBA",(w,h))
     d=ImageDraw.Draw(layer)
-    cx,cy=w*.49,h*.42
     strength=max(0.,min(1.,strength))
     if kind in ("left","right","hazard"):
         sides=(-1,1) if kind=="hazard" else (-1,) if kind=="left" else (1,)
@@ -26,31 +61,14 @@ def glow_frame(base, phase, strength, kind):
                     d.line([(start,y-h*.032),(tip,y),(start,y+h*.032)],fill=(*rgb,180),width=max(1,round(h*.009)))
                 d.line([(edge,h*.04),(edge,h*.96)],fill=(*rgb,220),width=max(1,round(w*.003)))
     else:
-        rgb=(41,209,255) if kind=="accel" else (255,156,64) if kind=="decel" else (54,133,207)
-        p=phase if kind!="decel" else 1-phase
-        # Perspective streaks anchored to a visual vanishing point, not
-        # perceived lanes. Their length/width follows the synthetic motion.
-        for side in (-1,1):
-            for j in range(22):
-                v=(j/22+p*.32)%1
-                angle=(.20+.76*((j*7)%23)/22)*math.pi/2
-                dx=side*math.cos(angle)*w*.70
-                dy=math.sin(angle)*h*.96*(-1 if j%3==0 else 1)
-                start=.27+.57*v
-                end=min(1.3,start+.08+.34*strength)
-                a=(cx+dx*start,cy+dy*start)
-                b=(cx+dx*end,cy+dy*end)
-                alpha=round((35+180*strength)*(.3+.7*v))
-                d.line([a,b],fill=(*rgb,alpha),width=max(1,round(1+3*strength)))
-        # Long speed light rails. This is not the native speed/limit gauge.
-        margin=round(w*.025)
-        y=round(h*.95)
-        length=round((w*.25+w*.18*strength)*(.65+.35*phase))
-        for side in (-1,1):
-            x=margin if side<0 else w-margin
-            d.line([(x,y),(x-side*length,y)],fill=(*rgb,180),width=max(1,round(h*.009)))
+        lane_streaks(d,base.size,phase,strength,kind)
     # Layered soft bloom with sharp cores, not used in on-road renderer.
-    bloom=layer.filter(ImageFilter.GaussianBlur(max(2,round(h*.022))))
+    bloom=layer.filter(ImageFilter.GaussianBlur(max(2,round(h*.013))))
+    if kind not in ("left","right","hazard"):
+        mask=lane_effect_mask(base.size)
+        # Clip AFTER blur as well, so glow cannot leak into the information cards.
+        for artwork in (layer,bloom):
+            artwork.putalpha(ImageChops.multiply(artwork.getchannel("A"),mask))
     image=Image.alpha_composite(base.convert("RGBA"),bloom)
     image=Image.alpha_composite(image,layer)
     draw=ImageDraw.Draw(image)
