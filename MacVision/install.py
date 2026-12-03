@@ -10,7 +10,7 @@ SRC = Path(__file__).resolve().parent
 REL = Path("openpilot/selfdrive/carrot/cluster")
 FILES = ("cluster_models.py", "cluster_live.py", "cluster_renderer.py", "cluster_scene.py", "cluster_route_replay.py")
 MODULES = ("hud_style.py", "ioniq5_model.py", "mac_vision_overlay.py", "hud_road_edges.py",
-           "hud_object_icons.py", "mac_vision_icons.py", "hud_motion_art.py", "hud_material.py")
+           "hud_object_icons.py", "mac_vision_icons.py", "hud_motion_art.py", "hud_material.py", "hud_cjk_font.py")
 LOOP = "            for vehicle in scene.vehicles:\n"
 LEGACY_MODEL_LOOP = """            if scene.vehicles:
                 from ioniq5_model import draw as draw_ioniq5
@@ -350,6 +350,14 @@ POLISH_HOOKS += (
      "        from hud_style import instrument_segments\n        from hud_material import draw_material\n        theme=self._current_theme()\n        draw_material(rl,choice,\"instrument\",24.,100.,330.,265.,theme.panel_bg,accent)\n        segments = instrument_segments(choice)\n"),
     ("        self._draw_navi_turn_icon(g.turn_type,x+59.,y+54.,76.)\n",
      "        from hud_material import draw_material\n        draw_material(rl,choice,\"route\",x,y,w,h,theme.panel_bg,accent)\n        self._draw_navi_turn_icon(g.turn_type,x+59.,y+54.,76.)\n"),
+)
+
+# Check actual source cmap and returned glyphs; preserve native font for ASCII/Korean.
+POLISH_HOOKS += (
+    ("        if any(0x3400 <= ord(c) <= 0x9FFF for c in text):\n            known = self._known_font_codepoints\n            if any(0x3400 <= ord(c) <= 0x9FFF and ord(c) not in known for c in text):\n",
+     "        from hud_cjk_font import han, candidates as cjk_candidates, glyphs_valid\n        if any(han(c) for c in text):\n            if True:  # Chinese coverage is independent of the Korean atlas.\n"),
+    ("                    for candidate in self._font_candidates():\n                        if not candidate.exists():\n                            continue\n                        try:\n                            font = rl.load_font_ex(str(candidate), KOREAN_FONT_BASE_SIZE, rl.ffi.new(\"int[]\", key), len(key))\n                        except Exception:\n                            continue\n                        if font.texture.id > 0:\n",
+     "                    for candidate in cjk_candidates(self._font_candidates(),key):\n                        try:\n                            font = rl.load_font_ex(str(candidate), KOREAN_FONT_BASE_SIZE, rl.ffi.new(\"int[]\", key), len(key))\n                        except Exception:\n                            continue\n                        if not glyphs_valid(rl,font,key):\n                            if font.texture.id > 0 and font.texture.id != rl.get_font_default().texture.id:\n                                rl.unload_font(font)\n                            continue\n                        if font.texture.id != rl.get_font_default().texture.id:\n"),
 )
 
 CAMERA_KEY = "    key = (name, frame['frame'])\n"

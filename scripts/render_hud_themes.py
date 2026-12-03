@@ -36,6 +36,10 @@ state=replace(state,speed_kph=72.,cruise_kph=80,speed_limit_kph=80,
                                  DetectedVehicle('L4',39.,-3.6,source='radarState',absolute_speed_kph=76.)))
 renderer=ClusterUiRenderer(width=1920,height=462,theme_mode='dark',screen_mode=0,language='zh-TW')
 renderer.open(hidden=True)
+from hud_cjk_font import glyphs_valid,PROBE
+import pyray as rl
+probe_font=renderer._font_for_text(PROBE)
+assert glyphs_valid(rl,probe_font,tuple(sorted(set(map(ord,PROBE))))), "CJK probe rendered with missing glyphs"
 
 def capture(s,mode=0,signals=None):
     renderer.set_screen_mode(mode)
