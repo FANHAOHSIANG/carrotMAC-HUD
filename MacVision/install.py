@@ -354,9 +354,9 @@ POLISH_HOOKS += (
 
 # Check actual source cmap and returned glyphs; preserve native font for ASCII/Korean.
 POLISH_HOOKS += (
-    ("        if any(0x3400 <= ord(c) <= 0x9FFF for c in text):\n            known = self._known_font_codepoints\n            if any(0x3400 <= ord(c) <= 0x9FFF and ord(c) not in known for c in text):\n",
+    ("        if any(0x3400 <= ord(c) <= 0x9FFF for c in text):\n            known = self._known_font_codepoints\n            if self.language == CLUSTER_LANGUAGE_ZH_TW or any(0x3400 <= ord(c) <= 0x9FFF and ord(c) not in known for c in text):\n",
      "        from hud_cjk_font import han, candidates as cjk_candidates, glyphs_valid\n        if any(han(c) for c in text):\n            if True:  # Chinese coverage is independent of the Korean atlas.\n"),
-    ("                    for candidate in self._font_candidates():\n                        if not candidate.exists():\n                            continue\n                        try:\n                            font = rl.load_font_ex(str(candidate), KOREAN_FONT_BASE_SIZE, rl.ffi.new(\"int[]\", key), len(key))\n                        except Exception:\n                            continue\n                        if font.texture.id > 0:\n",
+    ("                    candidates[1:2] = sorted(candidates[1].glob(\"*.asset/AssetData/PingFang.ttc\"))[:2]\n                    for candidate in (*candidates, *self._font_candidates()):\n                        if not candidate.exists():\n                            continue\n                        try:\n                            glyphs = rl.ffi.new(\"int[]\", key)\n                            if candidate.suffix == \".ttc\":\n                                data = self._standalone_mac_font(candidate)\n                                font = rl.load_font_from_memory(\".otf\" if data[:4] == b\"OTTO\" else \".ttf\",\n                                                                rl.ffi.from_buffer(data), len(data),\n                                                                KOREAN_FONT_BASE_SIZE, glyphs, len(key))\n                            else:\n                                font = rl.load_font_ex(str(candidate), KOREAN_FONT_BASE_SIZE, glyphs, len(key))\n                        except Exception:\n                            continue\n                        if font.texture.id > 0 and font.texture.id != rl.get_font_default().texture.id:\n",
      "                    for candidate in cjk_candidates(self._font_candidates(),key):\n                        try:\n                            font = rl.load_font_ex(str(candidate), KOREAN_FONT_BASE_SIZE, rl.ffi.new(\"int[]\", key), len(key))\n                        except Exception:\n                            continue\n                        if not glyphs_valid(rl,font,key):\n                            if font.texture.id > 0 and font.texture.id != rl.get_font_default().texture.id:\n                                rl.unload_font(font)\n                            continue\n                        if font.texture.id != rl.get_font_default().texture.id:\n"),
 )
 
@@ -443,6 +443,17 @@ def adapt_motion_hook(source, before, after):
     return before, after
 
 
+def adapt_cjk_hook(source,before,after):
+    # The navigation text overlay extends the base Chinese glyph loader.
+    variants=(
+        ("        if any(0x3400 <= ord(c) <= 0x9FFF for c in text):\n            known = self._known_font_codepoints\n            if self.language == CLUSTER_LANGUAGE_ZH_TW or any(0x3400 <= ord(c) <= 0x9FFF and ord(c) not in known for c in text):\n","        if any(0x3400 <= ord(c) <= 0x9FFF for c in text):\n            known = self._known_font_codepoints\n            if any(0x3400 <= ord(c) <= 0x9FFF and ord(c) not in known for c in text):\n"),
+        ("                    candidates[1:2] = sorted(candidates[1].glob(\"*.asset/AssetData/PingFang.ttc\"))[:2]\n                    for candidate in (*candidates, *self._font_candidates()):\n                        if not candidate.exists():\n                            continue\n                        try:\n                            glyphs = rl.ffi.new(\"int[]\", key)\n                            if candidate.suffix == \".ttc\":\n                                data = self._standalone_mac_font(candidate)\n                                font = rl.load_font_from_memory(\".otf\" if data[:4] == b\"OTTO\" else \".ttf\",\n                                                                rl.ffi.from_buffer(data), len(data),\n                                                                KOREAN_FONT_BASE_SIZE, glyphs, len(key))\n                            else:\n                                font = rl.load_font_ex(str(candidate), KOREAN_FONT_BASE_SIZE, glyphs, len(key))\n                        except Exception:\n                            continue\n                        if font.texture.id > 0 and font.texture.id != rl.get_font_default().texture.id:\n","                    for candidate in self._font_candidates():\n                        if not candidate.exists():\n                            continue\n                        try:\n                            font = rl.load_font_ex(str(candidate), KOREAN_FONT_BASE_SIZE, rl.ffi.new(\"int[]\", key), len(key))\n                        except Exception:\n                            continue\n                        if font.texture.id > 0:\n"),
+    )
+    for overlay,native in variants:
+        if before==overlay and (source.count(native)==1 or (after in source and 'Path("/System/Library/AssetsV2/com_apple_MobileAsset_Font7")' not in source)):
+            return native,after
+    return before,after
+
 def appearance_hook_groups(source, config):
     """Use the installed mode-7 spelling/order without changing its behavior."""
     groups = (HOOKS, LAYOUT_HOOKS, ART_HOOKS, FINISH_HOOKS, SCENE_FINISH_HOOKS, THEME_COMPONENT_HOOKS, RIBBON_HOOKS, REFERENCE_HOOKS, GUIDE_ART_HOOKS, LOCAL_APPEARANCE_HOOKS, WEB_APPEARANCE_HOOKS, POLISH_HOOKS)
@@ -453,7 +464,7 @@ def appearance_hook_groups(source, config):
                    and isinstance(node.value, ast.Constant)}
     native = assignments.get("CLUSTER_SCREEN_MODE_NAV_MODEL") == 7
     card = assignments.get("CLUSTER_SCREEN_MODE_MAP_CARD") == 7
-    groups = tuple(tuple(adapt_motion_hook(source, before, after) for before, after in group) for group in groups)
+    groups = tuple(tuple(adapt_cjk_hook(source, *adapt_motion_hook(source, before, after)) for before, after in group) for group in groups)
     if card and not native:
         return groups
     if not native or card:

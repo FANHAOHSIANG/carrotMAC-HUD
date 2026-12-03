@@ -34,6 +34,7 @@ def local_paths():
         Path.home()/"Library/Fonts/NotoSansTC-Regular.ttf",
         Path("/Library/Fonts/NotoSansCJKtc-Regular.otf"),
         Path("/System/Library/Fonts/PingFang.ttc"),
+        *sorted(Path("/System/Library/AssetsV2/com_apple_MobileAsset_Font7").glob("*.asset/AssetData/PingFang.ttc"))[:2],
         Path("/System/Library/Fonts/Supplemental/Songti.ttc"),
         Path("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"),
     )
