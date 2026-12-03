@@ -196,6 +196,21 @@ try:
     finally:
         style.MOTION_OPTIONS.clear()
         style.MOTION_OPTIONS.update(saved_motion)
+    # Report actual runner wall time including PNG readback/encoding. Not device FPS.
+    import statistics
+    bench={}
+    for theme in style.THEMES:
+        style.HUD_THEME=theme
+        style.HUD_PANEL="legacy" if theme=="original" else "auto"
+        fixture=replace(state,navi_live=None)
+        capture(fixture)
+        times=[]
+        for _ in range(3):
+            started=time.perf_counter()
+            capture(fixture)
+            times.append((time.perf_counter()-started)*1000.)
+        bench[theme]={"samples_ms":times,"median_ms":statistics.median(times),"max_ms":max(times)}
+    (out/"render-benchmark.json").write_text(json.dumps({"scope":"Linux CI native render + PNG readback, encoding and decode; no real vehicle / Mac / C4 performance claim","size":[1920,462],"themes":bench},indent=2))
     # Every individual screenshot must match the physical target panel.
     for file in out.glob("*.png"):
         with Image.open(file) as im:

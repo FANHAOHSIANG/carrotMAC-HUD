@@ -10,7 +10,7 @@ SRC = Path(__file__).resolve().parent
 REL = Path("openpilot/selfdrive/carrot/cluster")
 FILES = ("cluster_models.py", "cluster_live.py", "cluster_renderer.py", "cluster_scene.py", "cluster_route_replay.py")
 MODULES = ("hud_style.py", "ioniq5_model.py", "mac_vision_overlay.py", "hud_road_edges.py",
-           "hud_object_icons.py", "mac_vision_icons.py", "hud_motion_art.py")
+           "hud_object_icons.py", "mac_vision_icons.py", "hud_motion_art.py", "hud_material.py")
 LOOP = "            for vehicle in scene.vehicles:\n"
 LEGACY_MODEL_LOOP = """            if scene.vehicles:
                 from ioniq5_model import draw as draw_ioniq5
@@ -344,6 +344,14 @@ POLISH_HOOKS += (
 # RemoteRoadCamera remembers its texture only after uploading the JPEG. Extend
 # its actual cache key for either known receiver revision, retaining the
 # receiver's original line for exact rollback. Other backends keep their legend.
+# Bounded panel material, drawn before native labels and symbols.
+POLISH_HOOKS += (
+    ("        from hud_style import instrument_segments\n        segments = instrument_segments(choice)\n",
+     "        from hud_style import instrument_segments\n        from hud_material import draw_material\n        theme=self._current_theme()\n        draw_material(rl,choice,\"instrument\",24.,100.,330.,265.,theme.panel_bg,accent)\n        segments = instrument_segments(choice)\n"),
+    ("        self._draw_navi_turn_icon(g.turn_type,x+59.,y+54.,76.)\n",
+     "        from hud_material import draw_material\n        draw_material(rl,choice,\"route\",x,y,w,h,theme.panel_bg,accent)\n        self._draw_navi_turn_icon(g.turn_type,x+59.,y+54.,76.)\n"),
+)
+
 CAMERA_KEY = "    key = (name, frame['frame'])\n"
 CAPTURE_KEY = "    key = (name, frame['frame'], frame.get('capture_time', frame['time']))\n"
 TIME_KIND = "'capture' if 'capture_time' in frame else 'preview'"
