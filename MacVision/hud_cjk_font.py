@@ -91,6 +91,58 @@ def prepare():
             print("HUD font preparation skipped:",source,type(exc).__name__)
     return None
 
+def quadratic_face(path, key):
+    """Build a private, small TrueType fallback for CFF faces rejected by stb."""
+    import hashlib
+    from fontTools.ttLib import TTFont
+    from fontTools.fontBuilder import FontBuilder
+    from fontTools.pens.ttGlyphPen import TTGlyphPen
+    from fontTools.pens.cu2quPen import Cu2QuPen
+    path = Path(path)
+    with TTFont(str(path), lazy=True) as source:
+        if "CFF " not in source and "CFF2" not in source:
+            return None
+        cmap = source.getBestCmap() or {}
+        codes = sorted(set(k for k in key if k >= 32 and k != 0xFE0F))
+        if not codes or not all(k in cmap for k in codes):
+            return None
+        stamp = repr((str(path), path.stat().st_mtime_ns, codes, "quadratic-v1"))
+        dest = cache_dir() / "quadratic"
+        dest.mkdir(parents=True, exist_ok=True)
+        target = dest / (hashlib.sha256(stamp.encode()).hexdigest() + ".ttf")
+        if target.is_file() and covers(target, codes):
+            return target
+        gs = source.getGlyphSet()
+        mapping = {k: "uni%06X" % k for k in codes}
+        order = [".notdef", *mapping.values()]
+        units = source["head"].unitsPerEm
+        glyphs, metrics = {}, {}
+        for name, original in [(".notdef", ".notdef"), *((mapping[k], cmap[k]) for k in codes)]:
+            pen = TTGlyphPen(None)
+            gs[original].draw(Cu2QuPen(pen, max_err=units / 1000, reverse_direction=True))
+            glyphs[name] = pen.glyph()
+            metrics[name] = source["hmtx"].metrics[original]
+        fb = FontBuilder(units, isTTF=True)
+        fb.setupGlyphOrder(order)
+        fb.setupCharacterMap(mapping)
+        fb.setupGlyf(glyphs)
+        fb.setupHorizontalMetrics(metrics)
+        h = source["hhea"]
+        fb.setupHorizontalHeader(ascent=h.ascent, descent=h.descent, lineGap=h.lineGap)
+        fb.setupNameTable({"familyName": "Local HUD CJK", "styleName": "Regular"})
+        fb.setupOS2(sTypoAscender=h.ascent, sTypoDescender=h.descent,
+                    usWinAscent=max(0, h.ascent), usWinDescent=max(0, -h.descent))
+        fb.setupPost()
+        with NamedTemporaryFile(dir=dest, suffix=".ttf", delete=False) as f:
+            tmp = Path(f.name)
+        try:
+            fb.save(str(tmp))
+            os.chmod(tmp, 0o600)
+            tmp.replace(target)
+        finally:
+            tmp.unlink(missing_ok=True)
+        return target if covers(target, codes) else None
+
 def candidates(native,key):
     # Only single faces: raylib's filename loader is not a TTC face selector.
     cached=sorted(cache_dir().glob("*.otf"))+sorted(cache_dir().glob("*.ttf"))
@@ -98,6 +150,12 @@ def candidates(native,key):
     for p in dict.fromkeys(paths):
         if p.is_file() and covers(p,key):
             yield p
+            try:
+                fallback = quadratic_face(p, key)
+                if fallback is not None:
+                    yield fallback
+            except Exception as exc:
+                print("HUD quadratic font fallback skipped:", type(exc).__name__, str(exc))
 
 def glyphs_valid(rl,font,key):
     if font.texture.id<=0:
