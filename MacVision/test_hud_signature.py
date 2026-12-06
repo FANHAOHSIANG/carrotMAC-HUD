@@ -44,6 +44,20 @@ class SignatureTests(unittest.TestCase):
                     self.assertTrue(x<=min(a,c)<=max(a,c)<=x+w)
                     self.assertTrue(y<=min(b,d)<=max(b,d)<=y+h)
         self.assertEqual(s.panel_ops('premium',0,0,0,10),())
+    def test_material_layers_stay_subtle_and_bounded(self):
+        for theme in ("premium","technology","bmw","hyundai","tesla","fusion"):
+            instrument=[op for op in s.instrument_ops(theme) if op[0]=="gradient"]
+            self.assertEqual(len(instrument),1)
+            self.assertLessEqual(instrument[0][-1],35)
+            route=[op for op in s.panel_ops(theme,1410,150,482,180) if op[0]=="gradient"]
+            self.assertEqual(len(route),2)
+            self.assertTrue(all(0<op[-1]<=66 for op in route))
+            self.assertFalse(any(op[0]=="gradient" for op in s.panel_ops(theme,0,0,20,15)))
+        self.assertEqual(s.instrument_ops("original"),())
+        self.assertEqual(s.panel_ops("original",1410,150,482,180),())
+        for theme in ("premium","technology"):
+            rings=[op for op in s.instrument_ops(theme) if op[0]=="ring"]
+            self.assertTrue(any(op[4]-op[3]>=9 for op in rings))
     def test_no_io_or_new_telemetry(self):
         tree=ast.parse(Path(s.__file__).read_text())
         imports={n.module for n in ast.walk(tree) if isinstance(n,ast.ImportFrom)}
