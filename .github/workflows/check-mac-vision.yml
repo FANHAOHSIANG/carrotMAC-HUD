@@ -8,6 +8,7 @@ on:
       - 'MacVision/**'
       - 'overlays/**'
       - 'scripts/update_hud_locale.py'
+      - 'scripts/render_hud*.py'
       - 'tests/test_hud_display_update.py'
       - '.github/workflows/check-mac-vision.yml'
 permissions:
@@ -82,6 +83,7 @@ jobs:
             python -m unittest discover -s scripts -p 'test_cinematic_lane_effect.py' -v
             python MacVision/hud_cjk_font.py
             timeout 480s xvfb-run -a -s '-screen 0 1920x462x24' python -u scripts/render_hud_themes.py /tmp/carrot hud-preview
+            timeout 180s xvfb-run -a -s '-screen 0 1920x462x24' python -u scripts/render_hud_signatures.py /tmp/carrot hud-preview
           fi
           python MacVision/install.py "$dest" --remove
           for f in cluster_models.py cluster_live.py cluster_renderer.py cluster_scene.py cluster_route_replay.py; do cmp "/tmp/cluster-before/$f" "$dest/$f"; done

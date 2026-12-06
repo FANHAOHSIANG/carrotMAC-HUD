@@ -11,7 +11,7 @@ LEVELS=("off","low","medium","demo")
 def finite(v):
     return type(v) in (int,float) and math.isfinite(v)
 
-def effect_lines(state,lights,now,level="off",motion=True,turn=True,hazard=True,night=True,offline_demo=False):
+def effect_lines(state,lights,now,level="off",motion=True,turn=True,hazard=True,night=True,offline_demo=False,theme="technology"):
     if (level not in LEVELS or level=="off" or not finite(now)
             or getattr(state,"camera_view_mode",None)!=0
             or getattr(state,"surround_view_active",True)
@@ -28,11 +28,19 @@ def effect_lines(state,lights,now,level="off",motion=True,turn=True,hazard=True,
     cap=130 if offline_demo and level=="demo" else (48 if level=="low" else 65)
     if night:
         cap=round(cap*.65)
+    from hud_signature import SIGNATURES
+    accent=SIGNATURES.get(theme,(None,CYAN,None))[1] if theme not in ("ar","technology") else CYAN
+    coast=COAST if theme in ("ar","technology") else tuple(round(c*.35+190*.65) for c in accent)
     result=[]
     def line(a,b,c,d,width,color,alpha):
         alpha=max(0,min(cap,round(alpha)))
         if alpha:
-            result.append((a,b,c,d,width,color,alpha))
+            # Wider core + faint local halo, not fullscreen bloom. Keep old
+            # alpha caps, native blink phase, warning and camera suppression.
+            core=width*(1.4 if level=="low" else 2.)
+            if level!="low":
+                result.append((a,b,c,d,core+4.,color,max(1,round(alpha*.20))))
+            result.append((a,b,c,d,core,color,alpha))
     left,right=bool(getattr(state,"left_signal",False)),bool(getattr(state,"right_signal",False))
     ll,rr=lights
     # Native blink phase only; motion yields even during the dark phase.
@@ -63,16 +71,16 @@ def effect_lines(state,lights,now,level="off",motion=True,turn=True,hazard=True,
             dx=.005 if side==0 else -.005
             amount=max(0.,min(1.,ratio*16-i))
             if amount:
-                line(x,.006,x+dx*amount,.006,2.,CYAN,cap*.75)
+                line(x,.006,x+dx*amount,.006,2.,accent,cap*.75)
         for i in range(5):
             y=.10+i*.16
             x=.004 if side==0 else .996
             dx=(.009+.012*strength)*(1 if side==0 else -1)
             wave=.65+.35*math.sin(2*math.pi*(phase+i/5.))
-            line(x,y,x+dx,y+.07,1.5,CYAN if accel>=0 else COAST,cap*strength*wave)
+            line(x,y,x+dx,y+.07,1.5,accent if accel>=0 else coast,cap*strength*wave)
     return tuple(result)
 
-def draw(rl,state,lights,width,height,*,level=None,motion=True,turn=True,hazard=True,night=True):
+def draw(rl,state,lights,width,height,*,level=None,motion=True,turn=True,hazard=True,night=True,theme="technology"):
     selected=os.environ.get("CARROT_HUD_MOTION","off") if level is None else level
-    for x,y,xx,yy,thick,rgb,alpha in effect_lines(state,lights,time.monotonic(),selected,motion,turn,hazard,night):
+    for x,y,xx,yy,thick,rgb,alpha in effect_lines(state,lights,time.monotonic(),selected,motion,turn,hazard,night,theme=theme):
         rl.draw_line_ex(rl.Vector2(x*width,y*height),rl.Vector2(xx*width,yy*height),thick,rl.Color(*rgb,alpha))

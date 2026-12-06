@@ -54,6 +54,10 @@ def material_ops(theme,role):
 def draw_material(rl,theme,role,x,y,w,h,panel,accent):
     if w<=0 or h<=0:
         return
+    from hud_signature import SIGNATURES, draw_panel
+    if role == "route" and theme in SIGNATURES:
+        draw_panel(rl,theme,x,y,w,h)
+        return
     # Flat bounded draw cost, no texture allocation or shader changes.
     for op in material_ops(theme,role):
         kind=op[0]
