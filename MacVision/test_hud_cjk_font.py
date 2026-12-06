@@ -23,3 +23,12 @@ class CJKFontTests(unittest.TestCase):
         self.assertEqual(len(pairs),2)
         for before,after in pairs:
             self.assertEqual(adapt_cjk_hook(before,before,after),(before,after))
+
+    def test_legacy_cjk_loader_upgrade(self):
+        from install import POLISH_HOOKS, normalize_cjk_loader
+        _, after = next(pair for pair in POLISH_HOOKS if "for candidate in cjk_candidates" in pair[1])
+        legacy = after.replace('                            glyph_array = rl.ffi.new("int[]", key)\n', '').replace('rl.ffi.cast("int *", glyph_array)', 'rl.ffi.new("int[]", key)')
+        self.assertNotEqual(legacy, after)
+        self.assertEqual(normalize_cjk_loader(legacy), after)
+        self.assertEqual(normalize_cjk_loader(after), after)
+        self.assertIn('rl.ffi.cast("int *", glyph_array)', after)

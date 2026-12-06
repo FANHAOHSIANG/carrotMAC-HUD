@@ -357,7 +357,7 @@ POLISH_HOOKS += (
     ("        if any(0x3400 <= ord(c) <= 0x9FFF for c in text):\n            known = self._known_font_codepoints\n            if self.language == CLUSTER_LANGUAGE_ZH_TW or any(0x3400 <= ord(c) <= 0x9FFF and ord(c) not in known for c in text):\n",
      "        from hud_cjk_font import han, candidates as cjk_candidates, glyphs_valid\n        if any(han(c) for c in text):\n            if True:  # Chinese coverage is independent of the Korean atlas.\n"),
     ("                    candidates[1:2] = sorted(candidates[1].glob(\"*.asset/AssetData/PingFang.ttc\"))[:2]\n                    for candidate in (*candidates, *self._font_candidates()):\n                        if not candidate.exists():\n                            continue\n                        try:\n                            glyphs = rl.ffi.new(\"int[]\", key)\n                            if candidate.suffix == \".ttc\":\n                                data = self._standalone_mac_font(candidate)\n                                font = rl.load_font_from_memory(\".otf\" if data[:4] == b\"OTTO\" else \".ttf\",\n                                                                rl.ffi.from_buffer(data), len(data),\n                                                                KOREAN_FONT_BASE_SIZE, glyphs, len(key))\n                            else:\n                                font = rl.load_font_ex(str(candidate), KOREAN_FONT_BASE_SIZE, glyphs, len(key))\n                        except Exception:\n                            continue\n                        if font.texture.id > 0 and font.texture.id != rl.get_font_default().texture.id:\n",
-     "                    for candidate in cjk_candidates(self._font_candidates(),key):\n                        try:\n                            font = rl.load_font_ex(str(candidate), KOREAN_FONT_BASE_SIZE, rl.ffi.new(\"int[]\", key), len(key))\n                        except Exception:\n                            continue\n                        if not glyphs_valid(rl,font,key):\n                            if font.texture.id > 0 and font.texture.id != rl.get_font_default().texture.id:\n                                rl.unload_font(font)\n                            continue\n                        if font.texture.id != rl.get_font_default().texture.id:\n"),
+     "                    for candidate in cjk_candidates(self._font_candidates(),key):\n                        try:\n                            glyph_array = rl.ffi.new(\"int[]\", key)\n                            font = rl.load_font_ex(str(candidate), KOREAN_FONT_BASE_SIZE, rl.ffi.cast(\"int *\", glyph_array), len(key))\n                        except Exception:\n                            continue\n                        if not glyphs_valid(rl,font,key):\n                            if font.texture.id > 0 and font.texture.id != rl.get_font_default().texture.id:\n                                rl.unload_font(font)\n                            continue\n                        if font.texture.id != rl.get_font_default().texture.id:\n"),
 )
 
 CAMERA_KEY = "    key = (name, frame['frame'])\n"
@@ -454,6 +454,15 @@ def adapt_cjk_hook(source,before,after):
             return native,after
     return before,after
 
+def normalize_cjk_loader(source):
+    # The pyray wrapper takes int*, not an owning CFFI array (which it
+    # incorrectly converts to int(*)[]). Preserve old-helper upgrade/removal.
+    prefix = "                    for candidate in cjk_candidates(self._font_candidates(),key):\n                        try:\n"
+    old = '                            font = rl.load_font_ex(str(candidate), KOREAN_FONT_BASE_SIZE, rl.ffi.new("int[]", key), len(key))'
+    new = '                            glyph_array = rl.ffi.new("int[]", key)\n                            font = rl.load_font_ex(str(candidate), KOREAN_FONT_BASE_SIZE, rl.ffi.cast("int *", glyph_array), len(key))'
+    return source.replace(prefix + old + "\n", prefix + new + "\n")
+
+
 def appearance_hook_groups(source, config):
     """Use the installed mode-7 spelling/order without changing its behavior."""
     groups = (HOOKS, LAYOUT_HOOKS, ART_HOOKS, FINISH_HOOKS, SCENE_FINISH_HOOKS, THEME_COMPONENT_HOOKS, RIBBON_HOOKS, REFERENCE_HOOKS, GUIDE_ART_HOOKS, LOCAL_APPEARANCE_HOOKS, WEB_APPEARANCE_HOOKS, POLISH_HOOKS)
@@ -509,6 +518,7 @@ def install(dest, remove, check_only=False):
         source = renderer.read_text().replace(
             '        from mac_vision_overlay import draw_crosswalk_notice\n'
             '        draw_crosswalk_notice()\n', '')
+        source = normalize_cjk_loader(source)
         (hooks,
          layout_hooks,
          art_hooks,
