@@ -1,7 +1,7 @@
 name: Mac Vision HUD integration
 on:
   push:
-    branches: [test/tony-external-hud-20261130]
+    branches: [main, test/tony-external-hud-20261130]
   pull_request:
     branches: [main]
     paths:
@@ -65,7 +65,7 @@ jobs:
           python -m compileall -q "$dest"
           grep -F 'draw_lamps(scene.vehicles[0], brake, left, right)' "$dest/cluster_renderer.py"
           grep -F 'navi.amap_exit_name' "$dest/cluster_renderer.py"
-          if [[ "$GITHUB_REF" == refs/heads/test/tony-external-hud-20261130 ]]; then
+          if [[ "$GITHUB_REF" == refs/heads/test/tony-external-hud-20261130 || "$GITHUB_REF" == refs/heads/main || "${GITHUB_BASE_REF:-}" == main ]]; then
             # Use runner graphics packages when available. CJK font downloads
             # are not a prerequisite for comparing native theme geometry.
             missing=()
@@ -122,7 +122,7 @@ jobs:
           python MacVision/install.py "$native" --remove
           for f in cluster_models.py cluster_live.py cluster_renderer.py cluster_scene.py cluster_route_replay.py; do cmp "/tmp/native-mode7-before/$f" "$native/$f"; done
       - name: Upload native HUD theme renders
-        if: always() && github.ref == 'refs/heads/test/tony-external-hud-20261130'
+        if: always() && (github.ref == 'refs/heads/test/tony-external-hud-20261130' || github.ref == 'refs/heads/main' || github.base_ref == 'main')
         uses: actions/upload-artifact@v4
         with:
           name: native-hud-v2-preview
