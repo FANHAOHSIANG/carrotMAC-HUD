@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from update_hud_locale import CLUSTER_LIMIT_PATCH, GEAR_PATCH, RENDERER, apply_hud_patches
+from update_hud_locale import CLUSTER_LIMIT_PATCH, GEAR_PATCH, PARITY_PATCH, RENDERER, apply_hud_patches
 
 
 class HudDisplayUpdateTests(unittest.TestCase):
@@ -61,6 +61,30 @@ class HudDisplayUpdateTests(unittest.TestCase):
         self.assertEqual(receiver.read_text(), 'limit = 60\n')
         self.assertTrue(apply_hud_patches(self.repo, (*base, limit), True))
         self.assertEqual(receiver.read_text(), 'limit = 0\n')
+        self.assertEqual(self.renderer.read_text(), self.base)
+
+    def test_additive_locale_layer_updates_and_rolls_back(self):
+        layout = self.gear.with_name(CLUSTER_LIMIT_PATCH)
+        layout.write_text(self.gear.read_text())
+        parity = self.gear.with_name(PARITY_PATCH)
+        before = self.base.replace('language = "ko"', 'language = "zh-TW"')
+        after = before.replace('language = "zh-TW"', 'language = "zh-TW-parity"')
+        parity.write_text(''.join(unified_diff(
+            before.splitlines(keepends=True), after.splitlines(keepends=True),
+            'a/renderer.py', 'b/renderer.py', n=1,
+        )))
+        legacy = (self.locale, layout)
+        patches = (*legacy, parity)
+        self.assertFalse(apply_hud_patches(self.repo, patches, True))
+        self.assertTrue(apply_hud_patches(self.repo, legacy, False))
+        self.assertTrue(apply_hud_patches(self.repo, patches, False))
+        self.assertFalse(apply_hud_patches(self.repo, patches, False))
+        self.assertIn('language = "zh-TW-parity"', self.renderer.read_text())
+        self.assertTrue(apply_hud_patches(self.repo, patches, True))
+        self.assertFalse(apply_hud_patches(self.repo, patches, True))
+        self.assertEqual(self.renderer.read_text(), self.base)
+        self.assertTrue(apply_hud_patches(self.repo, legacy, False))
+        self.assertTrue(apply_hud_patches(self.repo, patches, True))
         self.assertEqual(self.renderer.read_text(), self.base)
 
     def test_conflict_leaves_other_patch_unapplied(self):

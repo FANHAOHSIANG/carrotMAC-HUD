@@ -1,0 +1,131 @@
+diff --git a/openpilot/selfdrive/carrot/cluster/cluster_display.py b/openpilot/selfdrive/carrot/cluster/cluster_display.py
+index 4020812..0147b90 100644
+--- a/openpilot/selfdrive/carrot/cluster/cluster_display.py
++++ b/openpilot/selfdrive/carrot/cluster/cluster_display.py
+@@ -1,6 +1,7 @@
+ from __future__ import annotations
+ 
+ import math
++import re
+ 
+ 
+ CLUSTER_LANGUAGE_EN = "en"
+@@ -95,8 +96,8 @@ _TEXT[CLUSTER_LANGUAGE_ZH_TW] = {'driving_report': '駕駛資訊',
+  'device_angle': '裝置安裝角度',
+  'driving_mode_eco': '節能',
+  'driving_mode_safe': '安全',
+- 'driving_mode_normal': '一般',
+- 'driving_mode_sport': '運動',
++ 'driving_mode_normal': '標準',
++ 'driving_mode_sport': '動態',
+  'navigation': '導航',
+  'next': '下一個',
+  'section': '區間',
+@@ -249,12 +250,63 @@ HUD_ZH_LABELS = {'확인 중': '檢查中',
+  '흐림': '陰天'}
+ 
+ 
++_JETLINK_ZH_TW = {
++  'USB 연결 준비 중': 'USB 連線準備中',
++  'USB 통신 준비 중': 'USB 通訊準備中',
++  '실행 프로그램 시작 중': '執行程式啟動中',
++  '응답 대기 중': '等待回應',
++  '응답 확인 중': '確認回應中',
++  '연결 장치 확인 중': '確認連線裝置',
++  '연결 대기': '等待連線',
++  '모델 준비 대기 · USB 유지': '等待模型準備 · 保持 USB 連線',
++  '시동 끄고 모델 준비 필요': '請熄火以準備模型',
++  '모델 준비 보류': '模型準備暫停',
++  '모델 준비 중': '模型準備中',
++  '콤마 영상 준비 중': 'comma 影像準備中',
++  '모델 전환 대기': '等待模型切換',
++  '업데이트 필요 · 인터넷 연결 대기': '需要更新 · 等待網路',
++  '업데이트 다운로드 중': '更新下載中',
++  '업데이트 검증·적용 중': '驗證及套用更新中',
++  '업데이트 실패 · 재시도 대기': '更新失敗 · 等待重試',
++  '업데이트 확인 중': '檢查更新中',
++  '사용 중': '使用中',
++  'ERROR': '錯誤',
++  'HOT': '溫度過高',
++  'DATA?': '等待資料',
++  'READY': '已就緒',
++  'RETRY': '重試中',
++  'Host not connected': '主機未連線',
++  'Host connection unavailable': '主機連線無法使用',
++}
++_JETLINK_HOSTS = ('Jetson', 'jetSON', 'MAC', 'Jetlink', 'iOS Wi-Fi', 'iOS', 'Android')
++
++
++def localize_jetlink_display(text: str, language: str) -> str:
++  """Translate known display phrases only; preserve host, percent and unknown text."""
++  if language.lower().replace('_', '-') not in ('zh-tw', 'zh-cht', 'main-zh-cht', 'zh-hant'):
++    return text
++  if text in _JETLINK_ZH_TW:
++    return _JETLINK_ZH_TW[text]
++  for host in _JETLINK_HOSTS:
++    if text.startswith(host + ' '):
++      suffix = text[len(host) + 1:]
++      if suffix in _JETLINK_ZH_TW:
++        return host + ' ' + _JETLINK_ZH_TW[suffix]
++      match = re.fullmatch(r'업데이트 다운로드 중 (\d{1,3}%)', suffix)
++      if match:
++        return host + ' 更新下載中 ' + match.group(1)
++  return text
++
++
+ def localize_hud_text(language: str, text: str) -> str:
+     if normalize_cluster_language(language) != CLUSTER_LANGUAGE_ZH_TW:
+         return text
+     for key, value in _TEXT[CLUSTER_LANGUAGE_ZH_TW].items():
+         if text in (_TEXT[CLUSTER_LANGUAGE_EN].get(key), _TEXT[CLUSTER_LANGUAGE_KO].get(key)):
+             return value
++    localized = localize_jetlink_display(text, language)
++    if localized != text:
++        return localized
+     if text in HUD_ZH_LABELS:
+         return HUD_ZH_LABELS[text]
+     for prefix, translated in (("git pull 가능 +", "可更新 +"), ("SIGNAL CANDIDATES ", "號誌候選 "), ("avg ", "平均 ")):
+@@ -328,6 +380,21 @@ HUD_ZH_LABELS.update({
+ })
+ 
+ 
++ZH_TW_SLOWDOWN_LABELS = {
++    "turn": "轉彎", "vturn": "彎道減速", "pre": "預減速", "osm": "地圖減速",
++    "noo": "導航輔助", "atc": "自動轉彎", "atc2": "自動轉彎",
++    "cam": "測速", "section": "區間測速", "bump": "減速丘",
++    "school": "學校區域", "police": "警察", "road": "道路速限",
++    "route": "路線", "model": "模型", "gas": "加速", "eco": "節能",
++    "apply": "減速", "curve": "彎道", "ramp": "匝道", "limit": "速限",
++}
++
++def localize_slowdown_label(language: str, text: str) -> str:
++    if normalize_cluster_language(language) == CLUSTER_LANGUAGE_ZH_TW:
++        return ZH_TW_SLOWDOWN_LABELS.get(text.strip().lower(), text)
++    return text
++
++
+ def traditional_chinese_hud_codepoints() -> set[int]:
+-    labels = (*_TEXT[CLUSTER_LANGUAGE_ZH_TW].values(), *HUD_ZH_LABELS.values(), "：")
++    labels = (*_TEXT[CLUSTER_LANGUAGE_ZH_TW].values(), *HUD_ZH_LABELS.values(), *_JETLINK_ZH_TW.values(), *ZH_TW_SLOWDOWN_LABELS.values(), "：")
+     return {ord(char) for label in labels for char in label if ord(char) >= 0x0250}
+diff --git a/openpilot/selfdrive/carrot/cluster/cluster_renderer.py b/openpilot/selfdrive/carrot/cluster/cluster_renderer.py
+index 7aa1153..9180aa3 100644
+--- a/openpilot/selfdrive/carrot/cluster/cluster_renderer.py
++++ b/openpilot/selfdrive/carrot/cluster/cluster_renderer.py
+@@ -27,6 +27,7 @@ from cluster_display import (
+     CLUSTER_LANGUAGE_ZH_TW,
+     cluster_text,
+     localize_hud_text,
++    localize_slowdown_label,
+     traditional_chinese_hud_codepoints,
+     display_speed,
+     format_navi_distance,
+@@ -7342,7 +7343,7 @@ class ClusterUiRenderer:
+                 else theme.text
+             )
+             override_text = str(int(round(display_speed(state.cruise_override_kph, self.is_metric))))
+-            override_label = state.cruise_override_label or ""
++            override_label = localize_slowdown_label(self.language, state.cruise_override_label or "")
+             override_label_font_size = CRUISE_OVERRIDE_LABEL_FONT_SIZE * min(
+                 1.0,
+                 8.0 / max(8, len(override_label)),

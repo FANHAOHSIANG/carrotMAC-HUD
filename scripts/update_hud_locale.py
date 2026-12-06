@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -22,6 +23,14 @@ NAV_TEXT_ROUTE_PATCH = 'carrot-hud-nav-text-route.patch'
 ALERT_POSITION_PATCH = 'carrot-hud-alert-positions.patch'
 MODE7_MAP_PATCH = 'carrot-hud-mode7-map.patch'
 CLUSTER_LIMIT_PATCH = 'carrot-hud-cluster-speed-limit.patch'
+PARITY_PATCH = 'carrot-hud-zh-tw-parity.patch'
+DISPLAY_PATCHES = (
+    'carrot-hud-zh-tw.patch', GEAR_PATCH, 'carrot-hud-nav-clock.patch',
+    'carrot-hud-amap-exit.patch',
+    'carrot-hud-nav-alerts.patch', 'carrot-hud-alert-placement.patch',
+    NAV_LAYOUT_PATCH, NAV_TEXT_ROUTE_PATCH, MODE7_MAP_PATCH, ALERT_POSITION_PATCH,
+    CLUSTER_LIMIT_PATCH, PARITY_PATCH,
+)
 
 
 NATIVE_MODE7 = '''            if screen_mode == CLUSTER_SCREEN_MODE_NAV_MODEL:
@@ -129,9 +138,45 @@ def relocate_gear_render_hunk(carrot, patch, temporary):
     return patch_path
 
 
+def all_layers_uninstalled(carrot, patches):
+    """Prove the entire forward stack applies to a scratch copy, without skipping layers."""
+    with TemporaryDirectory(prefix='carrot-hud-baseline-') as temporary:
+        scratch = Path(temporary)
+        run('git', 'init', '-q', scratch)
+        paths = set()
+        for patch in patches:
+            stats = subprocess.check_output(['git', 'apply', '--numstat', '-z', str(patch)])
+            for item in stats.split(b'\0'):
+                if item:
+                    name = os.fsdecode(item.split(b'\t', 2)[2])
+                    path = Path(name)
+                    if path.is_absolute() or '..' in path.parts:
+                        return False
+                    paths.add(path)
+        for path in paths:
+            source = carrot / path
+            if source.is_file():
+                target = scratch / path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(source, target)
+        for patch in patches:
+            result = subprocess.run(['git', '-C', str(scratch), 'apply', str(patch)],
+                                    capture_output=True)
+            if result.returncode != 0:
+                return False
+        return True
+
+
 def apply_hud_patches(carrot, patches, rollback):
     with TemporaryDirectory(prefix='carrot-hud-mode7-') as temporary:
         patches = adapt_native_mode7(carrot, patches, temporary)
+        # Earlier overlays can depend on hunks from an absent later layer.
+        # A fully unapplied stack is a no-op, but a partial installation is not.
+        if rollback and patches and patches[-1].name == PARITY_PATCH:
+            first = subprocess.run(['git', '-C', str(carrot), 'apply', '--check', str(patches[0])],
+                                   capture_output=True)
+            if first.returncode == 0 and all_layers_uninstalled(carrot, patches):
+                return False
         return _apply_hud_patches(carrot, patches, rollback)
 
 
@@ -145,7 +190,7 @@ def _apply_hud_patches(carrot, patches, rollback):
 
     # Later overlays replace hunks from earlier ones, so unwind them first.
     layers_to_install = []
-    while patches and patches[-1].name in (NAV_LAYOUT_PATCH, NAV_TEXT_ROUTE_PATCH, MODE7_MAP_PATCH, ALERT_POSITION_PATCH, CLUSTER_LIMIT_PATCH):
+    while patches and patches[-1].name in (NAV_LAYOUT_PATCH, NAV_TEXT_ROUTE_PATCH, MODE7_MAP_PATCH, ALERT_POSITION_PATCH, CLUSTER_LIMIT_PATCH, PARITY_PATCH):
         layout = patches[-1]
         installed = applies(('--reverse',), layout)
         if rollback and installed:
@@ -214,12 +259,7 @@ def main():
     if not (carrot / 'tools/jetlink/hud_runtime.py').is_file():
         raise ValueError('找不到已安裝的 Mac HUD helper。')
     overlays = root / 'overlays/protocol3'
-    patches = tuple(overlays / name for name in (
-        'carrot-hud-zh-tw.patch', GEAR_PATCH, 'carrot-hud-nav-clock.patch',
-        'carrot-hud-amap-exit.patch',
-        'carrot-hud-nav-alerts.patch', 'carrot-hud-alert-placement.patch',
-        NAV_LAYOUT_PATCH, NAV_TEXT_ROUTE_PATCH, MODE7_MAP_PATCH, ALERT_POSITION_PATCH, CLUSTER_LIMIT_PATCH,
-    ))
+    patches = tuple(overlays / name for name in DISPLAY_PATCHES)
     state = base / 'update'
     state.mkdir(exist_ok=True)
     runtime = Path(os.environ.get(

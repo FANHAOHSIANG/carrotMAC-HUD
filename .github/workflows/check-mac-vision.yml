@@ -36,10 +36,30 @@ jobs:
           import sys
           from pathlib import Path
           sys.path.insert(0, "scripts")
-          from update_hud_locale import apply_hud_patches
+          from update_hud_locale import DISPLAY_PATCHES, apply_hud_patches
           p=Path.cwd()/"overlays/protocol3"
-          patches=tuple(p/name for name in ("carrot-hud-zh-tw.patch","carrot-hud-gear.patch","carrot-hud-nav-clock.patch","carrot-hud-amap-exit.patch","carrot-hud-nav-alerts.patch","carrot-hud-alert-placement.patch","carrot-hud-readable-nav.patch","carrot-hud-nav-text-route.patch","carrot-hud-mode7-map.patch","carrot-hud-alert-positions.patch","carrot-hud-cluster-speed-limit.patch"))
-          apply_hud_patches(Path("/tmp/carrot"), patches, False)
+          patches=tuple(p/name for name in DISPLAY_PATCHES)
+          import subprocess
+          carrot=Path("/tmp/carrot")
+          subprocess.run(["git","-C",str(carrot),"add","-A"],check=True)
+          assert apply_hud_patches(carrot, patches[:-1], False)
+          assert apply_hud_patches(carrot, patches, False)
+          assert not apply_hud_patches(carrot, patches, False)
+          assert apply_hud_patches(carrot, patches, True)
+          assert not apply_hud_patches(carrot, patches, True)
+          subprocess.run(["git","-C",str(carrot),"diff","--exit-code"],check=True)
+          assert not subprocess.check_output(["git","-C",str(carrot),"ls-files","--others","--exclude-standard"])
+          assert apply_hud_patches(carrot, patches, False)
+          sys.path.insert(0, str(carrot / "openpilot/selfdrive/carrot/cluster"))
+          from cluster_display import cluster_text, localize_slowdown_label, localize_hud_text
+          for raw, translated in (("vTurn","彎道減速"),("PRE","預減速"),("OSM","地圖減速"),("NOO","導航輔助")):
+              assert localize_slowdown_label("zh-TW", raw) == translated
+              assert localize_slowdown_label("en", raw) == raw
+              assert localize_slowdown_label("ko", raw) == raw
+          assert cluster_text("zh-TW", "driving_mode_normal") == "標準"
+          assert cluster_text("zh-TW", "driving_mode_sport") == "動態"
+          assert localize_hud_text("zh-TW", "MAC READY") == "MAC 已就緒"
+          assert localize_hud_text("zh-TW", "MAC READY extra diagnostic") == "MAC READY extra diagnostic"
           PY
           python scripts/check_amap_exit_display.py /tmp/carrot
           dest=/tmp/carrot/openpilot/selfdrive/carrot/cluster
