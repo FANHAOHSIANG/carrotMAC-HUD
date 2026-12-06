@@ -161,9 +161,17 @@ def glyphs_valid(rl,font,key):
     if font.texture.id<=0:
         return False
     try:
-        return all(int(font.glyphs[rl.get_glyph_index(font,k)].value)==k
-                   for k in key if k>=32 and k!=0xFE0F)
-    except (AttributeError,IndexError,TypeError,ValueError):
+        # Inspect the actual atlas entries rather than relying on the
+        # binding's get_glyph_index wrapper or its fallback index.
+        needed = {k for k in key if k >= 32 and k != 0xFE0F}
+        count = int(font.glyphCount) if hasattr(font, "glyphCount") else len(font.glyphs)
+        actual = {int(font.glyphs[i].value) for i in range(count)}
+        missing = needed - actual
+        if missing:
+            print("HUD atlas missing:", ",".join("U+%04X" % k for k in sorted(missing)))
+        return not missing
+    except (AttributeError, IndexError, TypeError, ValueError) as exc:
+        print("HUD atlas inspection failed:", type(exc).__name__, str(exc))
         return False
 
 if __name__=="__main__":
