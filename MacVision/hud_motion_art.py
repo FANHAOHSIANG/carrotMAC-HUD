@@ -72,12 +72,24 @@ def effect_lines(state,lights,now,level="off",motion=True,turn=True,hazard=True,
             amount=max(0.,min(1.,ratio*16-i))
             if amount:
                 line(x,.006,x+dx*amount,.006,2.,accent,cap*.75)
-        for i in range(5):
-            y=.10+i*.16
+        # Translate short decorative pulses instead of flashing stationary
+        # slashes. Confine them to the existing perimeter band; fade at wrap.
+        # The native turn/hazard path above remains completely unchanged.
+        if strength and speed > 0.:
             x=.004 if side==0 else .996
-            dx=(.009+.012*strength)*(1 if side==0 else -1)
-            wave=.65+.35*math.sin(2*math.pi*(phase+i/5.))
-            line(x,y,x+dx,y+.07,1.5,accent if accel>=0 else coast,cap*strength*wave)
+            inward=1 if side==0 else -1
+            length=.052 if theme=="hyundai" else .09 if theme=="tesla" else .115
+            dx=(.004 if theme in ("hyundai","tesla") else .012)*inward
+            count=4 if theme in ("tesla","hyundai") else 5
+            for i in range(count):
+                u=(phase+i/count)%1.
+                y=.08+.72*u
+                fade=min(1.,u*8.,(1.-u)*8.)
+                alpha=cap*strength*fade*(.65+.35*math.sin(math.pi*u))
+                color=accent if accel>=0 else coast
+                line(x,y,x+dx,y+length,2.,color,alpha)
+                if theme=="hyundai":
+                    line(x+dx,y+.018,x+2*dx,y+.018+length*.52,1.,color,alpha*.72)
     return tuple(result)
 
 def draw(rl,state,lights,width,height,*,level=None,motion=True,turn=True,hazard=True,night=True,theme="technology"):

@@ -55,3 +55,28 @@ class MotionArtTests(unittest.TestCase):
         right=effect_lines(self.state(right_signal=True),(False,True),1.,"medium")
         self.assertLess(left[0][2],left[0][0])
         self.assertGreater(right[0][2],right[0][0])
+
+    def test_travel_and_perimeter_budget(self):
+        # Side pulses move along the bezel; acceleration and deceleration
+        # travel opposite ways. Core width, alpha cap and top bars unchanged.
+        def pulses(t, accel, theme="technology"):
+            rows=effect_lines(self.state(speed_kph=80.,accel_mps2=accel),
+                              (False,False),t,"medium",night=False,theme=theme)
+            return [r for r in rows if .07<r[1]<.9 and r[0]<.03 and r[4]==4.]
+        for theme in ("premium","technology","bmw","hyundai","tesla","fusion"):
+            for accel in (2.,-2.):
+                a=pulses(.11,accel,theme)
+                b=pulses(.15,accel,theme)
+                self.assertTrue(a and b)
+                # No pulse wraps over this short phase interval for the
+                # positive acceleration case; use nearest matching positions.
+                for row in a:
+                    delta=min((q[1]-row[1] for q in b),key=abs)
+                    self.assertAlmostEqual(delta, .72*.8*.04*(1 if accel>0 else -1))
+            for level in ("low","medium","demo"):
+                rows=effect_lines(self.state(speed_kph=350.,accel_mps2=2.),
+                                  (False,False),.11,level,night=False,theme=theme)
+                self.assertLessEqual(len(rows),100)
+                self.assertTrue(all(r[4]<=8 and r[-1]<=65 for r in rows))
+        self.assertFalse(pulses(.11,0.))
+        self.assertEqual(effect_lines(self.state(speed_kph=0.),(False,False),.11,"medium"),())
