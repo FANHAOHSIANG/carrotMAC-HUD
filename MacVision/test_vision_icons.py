@@ -49,7 +49,11 @@ class VisionIconTest(unittest.TestCase):
         packet = dict(version=2, camera="road", frame_id=12, source_time=52., time_kind="capture",
                       stamp=self.now - .2, objects=self.rows)
         packet.update(fields)
-        self.path.with_name("vision-frame.json").write_text(json.dumps(packet))
+        # Match vision.publish's atomic replacement. Same-size in-place writes
+        # can share mtime on coarse/cloud filesystems and are not its contract.
+        tmp = self.path.with_name("vision-frame.tmp")
+        tmp.write_text(json.dumps(packet))
+        tmp.replace(self.path.with_name("vision-frame.json"))
 
     def test_native_car_confirms_at_measured_position_without_duplicate_body(self):
         self.write(.2, self.rows[:1])
