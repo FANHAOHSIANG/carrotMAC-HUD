@@ -670,8 +670,8 @@ def refresh_remote(now=None):
         HUD_THEME,HUD_PANEL,PHOTO_ENABLED,PHOTO_OPACITY=remote_appearance(settings,_REMOTE_LOCAL)
         MOTION_OPTIONS.update(remote_motion(settings,_REMOTE_MOTION_LOCAL))
         warp = sys.modules.get("hud_warp")
-        if warp is not None and hasattr(warp, "LOCAL_WARP_ENABLED"):
-            warp.WARP_ENABLED = remote_warp(settings, warp.LOCAL_WARP_ENABLED)
+        if warp is not None and hasattr(warp, "apply_remote_settings"):
+            warp.apply_remote_settings(settings)
     except (OSError,ValueError,TypeError,KeyError,AttributeError):
         return
 

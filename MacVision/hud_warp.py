@@ -6,9 +6,19 @@ import math
 from hud_signature import SIGNATURES
 from hud_style import read_config
 
-# Local opt-in unless a fresh display-only Web setting explicitly overrides it.
-LOCAL_WARP_ENABLED = read_config().get("motion_warp",False) is True
+# Local opt-in only. Existing configs keep the latest sweep; neither style
+# can turn the master switch on. Unknown values fail back to the same default.
+WARP_STYLES = ("classic", "sweep")
+WARP_STYLE_NAMES = ("經典光條（舊版）", "連續後掠（新版）")
+
+def warp_style_choice(data):
+    value = data.get("motion_warp_style") if isinstance(data, dict) else None
+    return value if isinstance(value, str) and value in WARP_STYLES else "sweep"
+
+_warp_config = read_config()
+LOCAL_WARP_ENABLED = _warp_config.get("motion_warp", False) is True
 WARP_ENABLED = LOCAL_WARP_ENABLED
+WARP_STYLE = warp_style_choice(_warp_config)
 
 ON_ACCEL = 1.8
 OFF_ACCEL = 1.2
@@ -21,6 +31,96 @@ THEMES = ('ar','technology','premium','bmw','hyundai','tesla','fusion')
 
 def finite(x):
     return type(x) in (float, int) and math.isfinite(x)
+
+
+# Local display tuning; existing installations keep all original defaults.
+THRESHOLD_KEYS = ("motion_warp_on_mps2", "motion_warp_off_mps2", "motion_warp_dwell_s")
+DEFAULT_THRESHOLDS = (ON_ACCEL, OFF_ACCEL, DWELL_S)
+
+
+def validate_thresholds(data):
+    """Reject malformed settings as a group; never clamp toward easier activation."""
+    if not isinstance(data, dict):
+        raise ValueError("加速度設定必須是物件。")
+    values = tuple(data.get(key, default) for key, default in zip(THRESHOLD_KEYS, DEFAULT_THRESHOLDS))
+    try:
+        valid = all(finite(value) for value in values)
+    except (OverflowError, ValueError):
+        valid = False
+    if not valid:
+        raise ValueError("請輸入有限數字；不可使用空值、布林值、字串、NaN 或無限大。")
+    on, off, dwell = map(float, values)
+    if not .5 <= on <= 4.:
+        raise ValueError("啟動加速度範圍為 0.5–4.0 m/s²。")
+    if not .1 <= off <= 3.9 or off + .1 > on + 1e-9:
+        raise ValueError("退出加速度至少 0.1 m/s²，且須比啟動值低至少 0.1 m/s²。")
+    if not .30 <= dwell <= 2.:
+        raise ValueError("持續時間範圍為 0.30–2.00 秒。")
+    return on, off, dwell
+
+
+def threshold_settings(data):
+    """Missing keys use defaults; any invalid group falls back to all defaults."""
+    try:
+        return validate_thresholds(data)
+    except ValueError:
+        return DEFAULT_THRESHOLDS
+
+
+WARP_THRESHOLDS = threshold_settings(_warp_config)
+
+# Local values are immutable fallbacks; incoming display preferences never write
+# appearance.json, car parameters or any model/transport state.
+LOCAL_WARP_STYLE = WARP_STYLE
+LOCAL_WARP_THRESHOLDS = WARP_THRESHOLDS
+REMOTE_WARP_STATUS = "local"
+
+
+def _snapshot_integer(values, key):
+    """Canonical bounded base64 integer. Distinguish zero/local from malformed."""
+    from base64 import b64decode
+    value = values.get(key)
+    if not isinstance(value, str) or len(value) > 16:
+        return None
+    try:
+        raw = b64decode(value, validate=True)
+        if not raw or len(raw) > 4 or not raw.isdigit():
+            return None
+        number = int(raw)
+        return number if raw == str(number).encode() else None
+    except (TypeError, ValueError):
+        return None
+
+
+def remote_preferences(values):
+    """One complete Web threshold group, or local. Invalid Web groups disable art."""
+    from hud_style import remote_warp
+    if not isinstance(values, dict):
+        return LOCAL_WARP_ENABLED, LOCAL_WARP_STYLE, LOCAL_WARP_THRESHOLDS, "local"
+    enabled = remote_warp(values, LOCAL_WARP_ENABLED)
+    mode = _snapshot_integer(values, "ClusterMacHudWarpStyle")
+    style = {1: "classic", 2: "sweep"}.get(mode, LOCAL_WARP_STYLE)
+    source = _snapshot_integer(values, "ClusterMacHudWarpThresholdSource")
+    if "ClusterMacHudWarpThresholdSource" not in values or source == 0:
+        return enabled, style, LOCAL_WARP_THRESHOLDS, "local"
+    if source != 1:
+        return enabled, style, LOCAL_WARP_THRESHOLDS, "invalid-web-source"
+    keys = ("ClusterMacHudWarpOnAccel", "ClusterMacHudWarpOffAccel", "ClusterMacHudWarpDwellMs")
+    raw = tuple(_snapshot_integer(values, key) for key in keys)
+    if any(value is None for value in raw):
+        return enabled, style, LOCAL_WARP_THRESHOLDS, "incomplete-web-thresholds"
+    on, off, dwell = raw
+    try:
+        thresholds = validate_thresholds(dict(zip(THRESHOLD_KEYS, (on / 10., off / 10., dwell / 1000.))))
+    except ValueError:
+        return enabled, style, LOCAL_WARP_THRESHOLDS, "invalid-web-thresholds"
+    return enabled, style, thresholds, "web"
+
+
+def apply_remote_settings(values):
+    global WARP_ENABLED, WARP_STYLE, WARP_THRESHOLDS, REMOTE_WARP_STATUS
+    WARP_ENABLED, WARP_STYLE, WARP_THRESHOLDS, REMOTE_WARP_STATUS = remote_preferences(values)
+
 
 def allowed(s):
     if (getattr(s,'onroad',False) is not True
@@ -42,7 +142,11 @@ def allowed(s):
 
 class WarpGate:
     """A renderer-local latch. Warnings/invalid data cut immediately, never fade."""
-    def __init__(self): self.reset()
+    def __init__(self, config=None):
+        # Read once, not each frame. Reset clears animation but retains tuning.
+        self.on_accel, self.off_accel, self.dwell_s = (WARP_THRESHOLDS if config is None
+                                                    else threshold_settings(config))
+        self.reset()
     def reset(self):
         self.last_t=None; self.pending=None; self.active=False; self.amount=0.
         self.phase=0.; self.context=None; self.last_state=None; self.received=None
@@ -63,20 +167,20 @@ class WarpGate:
             self.pending=None; self.active=False; self.amount=0.; self.phase=0.
             return 0.
         a=s.accel_mps2
-        if self.active and a<OFF_ACCEL:
+        if self.active and a<self.off_accel:
             self.active=False; self.pending=None
         if not self.active:
-            if a>=ON_ACCEL:
+            if a>=self.on_accel:
                 if self.pending is None: self.pending=now
-                if now-self.pending>=DWELL_S-1e-9:
+                if now-self.pending>=self.dwell_s-1e-9:
                     self.active=True; self.pending=None
             else: self.pending=None
         if self.active:
-            target=.6+.4*min(1.,max(0.,(a-ON_ACCEL)/1.7))
+            target=.6+.4*min(1.,max(0.,(a-self.on_accel)/1.7))
             self.amount=min(target,self.amount+dt/ATTACK_S)
         else:
             self.amount=max(0.,self.amount-dt/FADE_S)
-        self.phase=(self.phase+dt*(.75+.15*max(0.,a-ON_ACCEL)))%1.
+        self.phase=(self.phase+dt*(.75+.15*max(0.,a-self.on_accel)))%1.
         return self.amount
 
 
@@ -104,7 +208,8 @@ def _exclude(seg,rect):
     return tuple(result)
 
 
-def streaks(cx,phase,amount,theme,level,night,navigation):
+# Preserve the exact 0a16623 geometry, clipping, hue and cost cap.
+def streaks_classic(cx,phase,amount,theme,level,night,navigation):
     """Screen-space background decoration. No world/road points or fake objects."""
     if theme not in THEMES or level not in ('low','medium') or not all(map(finite,(cx,phase,amount))): return ()
     if not .24<cx<.55 or amount<=0: return ()
@@ -138,19 +243,86 @@ def streaks(cx,phase,amount,theme,level,night,navigation):
                         result.append((*p,width,rgb,round(alpha*gain)))
     return tuple(result[:MAX_DRAW_CALLS])
 
+def particle_segment(cx, side, lane, u, amount, navigation):
+    """One persistent ray, projected from decreasing depth. No vertical drift.
+
+    Dimensionless depth is decorative, never a measured distance. The bright
+    head is nearer than its tail. Perspective alone makes near streaks longer
+    and faster. Both ends leave the viewport before the particle respawns.
+    """
+    edge = .195 if side < 0 else (.714 if navigation else .584)
+    target_y = (-.16, .02, .19, .37, .56, .76, .99, 1.23)[lane]
+    z = 4.0 - 3.8*u
+    head = 1. / z
+    tail = 1. / (z + .42 + .36*amount)
+    dx,dy = edge-cx,target_y-.34
+    return (cx+dx*tail,.34+dy*tail,cx+dx*head,.34+dy*head),head
+
+
+def streaks(cx,phase,amount,theme,level,night,navigation):
+    """Continuous rearward background flow; native information stays protected."""
+    if theme not in THEMES or level not in ('low','medium') or not all(map(finite,(cx,phase,amount))): return ()
+    if not .24<cx<.55 or amount<=0: return ()
+    amount=min(1.,amount); rgb=SIGNATURES.get(theme,SIGNATURES['technology'])[1]
+    cap=(105 if level=='low' else 225)*(.45 if night else 1.)
+    if theme=='tesla': cap*=.65
+    right=.704 if navigation else .574
+    # Same protected layout as the baseline. Direction is fixed per ray:
+    # no sine in Y, no row hopping, and no opacity pulse at a fixed position.
+    exclusions=((.58,.04,.68,.49),(.625,.70,.713,1.))
+    result=[]
+    for side in (-1,1):
+        planes=((1,0,-.205),(-1,0,right),(0,1,-.09),(0,-1,.94),
+                (side,0,-side*cx-.072),(side,-.27,-side*cx-.072+.27*.34))
+        for i in range(8):
+            for j in range(2):
+                # Staggered births avoid a global flash or a vertical wave.
+                u=(phase+i*.38196601125+j*.5+(0.173 if side>0 else 0.))%1.
+                raw,near=particle_segment(cx,side,i,u,amount,navigation)
+                x,y,xx,yy=raw
+                brightness=min(1.,max(0.,(near-.16)/.70))
+                alpha=cap*amount*brightness
+                if alpha<1.: continue
+                thick=.9+4.5*min(1.,near)*amount
+                if theme=='tesla': thick*=.72
+                # Tapered tail and bright moving head, with bounded local halo.
+                for lo,hi,gain,scale in ((0.,.55,.42,.60),(.55,1.,1.,1.)):
+                    seg=_clip((x+(xx-x)*lo,y+(yy-y)*lo,
+                               x+(xx-x)*hi,y+(yy-y)*hi),planes)
+                    if seg is None: continue
+                    pieces=(seg,)
+                    for rect in exclusions:
+                        pieces=tuple(p for s in pieces for p in _exclude(s,rect))
+                    for piece in pieces:
+                        for width,glow in ((thick*scale+10.,.10),(thick*scale+3.,.26),(thick*scale,1.)):
+                            a=round(alpha*gain*glow)
+                            if a: result.append((*piece,width,rgb,a))
+    # Fixed upper bound retained; tests ensure normal layouts do not hit it.
+    return tuple(result[:MAX_DRAW_CALLS])
+
+
+def selected_streaks(cx, phase, amount, theme, level, night, navigation, *, style=None):
+    """Select ONE geometry; both share the renderer's unchanged WarpGate."""
+    choice = WARP_STYLE if style is None else style
+    fn = streaks_classic if choice == "classic" else streaks
+    return fn(cx, phase, amount, theme, level, night, navigation)
+
 
 def tick_renderer(renderer,s,now):
     from hud_style import refresh_remote
     refresh_remote(now)
     from hud_style import HUD_THEME, MOTION_OPTIONS
     gate=getattr(renderer,'_mac_warp_gate',None)
-    if gate is None: gate=renderer._mac_warp_gate=WarpGate()
-    enabled=(WARP_ENABLED and HUD_THEME in THEMES
+    if gate is None or (gate.on_accel, gate.off_accel, gate.dwell_s) != WARP_THRESHOLDS:
+        gate=renderer._mac_warp_gate=WarpGate()
+    # Keep the requested on flag for legacy-motion suppression, but an invalid
+    # complete Web threshold group must never run either acceleration effect.
+    enabled=(WARP_ENABLED and REMOTE_WARP_STATUS in ("local", "web") and HUD_THEME in THEMES
              and MOTION_OPTIONS.get('level') in ('low','medium')
              and MOTION_OPTIONS.get('motion') is True
              and renderer._mac_reference_layout(s))
     gate.step(s,now,enabled=enabled,context=(HUD_THEME,renderer.screen_mode,
-              renderer._effective_screen_mode(s),MOTION_OPTIONS.get('level'),MOTION_OPTIONS.get('night')))
+              renderer._effective_screen_mode(s),MOTION_OPTIONS.get('level'),MOTION_OPTIONS.get('night'),WARP_STYLE))
 
 
 def draw_background(rl,renderer,state):
@@ -164,6 +336,6 @@ def draw_background(rl,renderer,state):
     cx=(w*.5+offset-shift)/w
     # Monitor shift is much larger than the compact-navigation shift.
     navigation=abs(shift/w)<.12
-    for x,y,xx,yy,width,rgb,a in streaks(cx,gate.phase,gate.amount,HUD_THEME,
+    for x,y,xx,yy,width,rgb,a in selected_streaks(cx,gate.phase,gate.amount,HUD_THEME,
                                        MOTION_OPTIONS['level'],MOTION_OPTIONS['night'],navigation):
         rl.draw_line_ex(rl.Vector2(x*w,y*h),rl.Vector2(xx*w,yy*h),width*h/480.,rl.Color(*rgb,a))

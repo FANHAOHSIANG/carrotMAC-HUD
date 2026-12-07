@@ -9,6 +9,11 @@ on:
       - 'overlays/**'
       - 'scripts/update_hud_locale.py'
       - 'scripts/check_hud_web_controls.py'
+      - 'scripts/check_hud_web_accel.py'
+      - 'scripts/fixtures/hud-web-synthetic-snapshot.json'
+      - 'scripts/verify_hud_accel_settings.py'
+      - 'scripts/compare_hud_warp_sweep.py'
+      - 'Configure-HUD-Acceleration.command'
       - 'scripts/render_hud*.py'
       - 'tests/test_hud_display_update.py'
       - '.github/workflows/check-mac-vision.yml'
@@ -119,7 +124,13 @@ jobs:
             python MacVision/hud_cjk_font.py
             timeout 480s xvfb-run -a -s '-screen 0 1920x462x24' python -u scripts/render_hud_themes.py /tmp/carrot hud-preview
             timeout 180s xvfb-run -a -s '-screen 0 1920x462x24' python -u scripts/render_hud_signatures.py /tmp/carrot hud-preview
-            timeout 180s xvfb-run -a -s '-screen 0 1920x462x24' python -u scripts/render_hud_warp.py /tmp/carrot hud-preview
+            timeout 300s xvfb-run -a -s '-screen 0 1920x462x24' python -u scripts/render_hud_warp.py /tmp/carrot hud-preview
+            timeout 300s xvfb-run -a -s '-screen 0 1920x462x24' python -u scripts/render_hud_warp_modes.py /tmp/carrot hud-preview
+            timeout 180s xvfb-run -a -s '-screen 0 1920x462x24' python -u scripts/verify_hud_accel_settings.py /tmp/carrot hud-preview
+            timeout 180s xvfb-run -a -s '-screen 0 1920x462x24' python -u scripts/check_hud_web_accel.py /tmp/carrot hud-preview
+            git fetch --depth 1 origin 0a16623d8c0a0c7e840e5e69f70e820dea261c78
+            git show 0a16623d8c0a0c7e840e5e69f70e820dea261c78:MacVision/hud_warp.py > /tmp/prior-hud-warp.py
+            timeout 240s xvfb-run -a -s '-screen 0 1920x462x24' python -u scripts/compare_hud_warp_sweep.py /tmp/carrot hud-preview /tmp/prior-hud-warp.py
           fi
           python MacVision/install.py "$dest" --remove
           for f in cluster_models.py cluster_live.py cluster_renderer.py cluster_scene.py cluster_route_replay.py; do cmp "/tmp/cluster-before/$f" "$dest/$f"; done

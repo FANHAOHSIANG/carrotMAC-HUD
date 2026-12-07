@@ -36,20 +36,20 @@ try:
     style.MOTION_OPTIONS.update(level='medium',motion=True,turn=True,hazard=True,night=False)
     for theme in ns['names']:
         style.HUD_THEME=theme;r._mac_warp_gate=warp.WarpGate();frames=[];levels=[];speed=72.
-        for i in range(64):
+        for i in range(128):
             # Snapshot navigation metadata kept fresh in a controlled test clock.
-            clock.now=base_t+i*.08
-            accel=.6 if i<12 else 2.4 if i<44 else .8
-            speed+=accel*.08*3.6
+            clock.now=base_t+i*.04
+            accel=.6 if i<24 else 2.4 if i<88 else .8
+            speed+=accel*.04*3.6
             sample=replace(state,speed_kph=speed,display_speed_kph=speed,accel_mps2=accel)
             image=capture(sample);level=r._mac_warp_gate.amount;levels.append(level)
-            if i in (9,32,62):
-                label={9:'gentle',32:'strong',62:'released'}[i]
+            if i in (18,64,124):
+                label={18:'gentle',64:'strong',124:'released'}[i]
                 image.save(out/f'{theme}-warp-{label}.png',optimize=True)
             frames.append(image.resize((1280,308),Image.Resampling.LANCZOS))
-        assert all(v==0 for v in levels[:16])
-        assert levels[18]>.5 and all(v==0 for v in levels[48:])
-        frames[0].save(out/f'{theme}-native-strong-accel.gif',save_all=True,append_images=frames[1:],duration=80,loop=0,disposal=2)
+        assert all(v==0 for v in levels[:32])
+        assert levels[38]>.5 and all(v==0 for v in levels[96:])
+        frames[0].save(out/f'{theme}-native-strong-accel.gif',save_all=True,append_images=frames[1:],duration=40,loop=0,disposal=2)
         # Strong background ON/OFF at the SAME state, camera and time.
         r._mac_warp_gate=warp.WarpGate()
         for i in range(14):

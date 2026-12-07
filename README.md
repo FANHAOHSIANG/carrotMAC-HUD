@@ -1,5 +1,14 @@
 # carrotMAC-HUD
 
+## main：雙流光、可調加速度與 Carrot Web 整合（2026-12-07）
+
+[下載 main HUD 原始碼與更新工具 ZIP](https://github.com/FANHAOHSIANG/carrotMAC-HUD/archive/refs/heads/main.zip) · [HUD-only 更新與驗證範圍](docs/HUD_MAIN_INTEGRATION_20261207.zh-TW.md)
+
+main 已整合經典光條／連續後掠兩款效果、本機加速度設定及 Carrot Web 門檻接收，保留原有繁中安全提示、11 種主題與 C4/Mac 獨立開關。配套 C4 使用 `test/carrot-wip-upstream-20261104` 的 `e6e91ac` 或相容後續版本。設定為顯示用途，不調整車輛加速。
+
+這是 main 原始碼整合，不是已完成實車驗收的 stable 發行。只需更新 HUD 的既有使用者，請依上方 HUD-only 文件；`03-Update.command` 會另外更新 JetLink App，並非單純 HUD 更新。下方 stable 下載入口與既有歷史實測紀錄保留不變。
+
+
 ## [⬇️ 下載最新版 Mac HUD 更新 ZIP](https://github.com/FANHAOHSIANG/carrotMAC-HUD/archive/refs/heads/stable.zip)
 
 此入口提供最新通過實車測試的版本。適用於已安裝 CarrotMacHUD 的 Mac，包含繁中介面、P／R 檔畫面、高德紅綠燈倒數與測速提醒。
