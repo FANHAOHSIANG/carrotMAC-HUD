@@ -9,6 +9,8 @@ on:
       - 'overlays/**'
       - 'scripts/update_hud_locale.py'
       - 'scripts/render_hud*.py'
+      - 'scripts/verify_hud_accel_settings.py'
+      - 'Configure-HUD-Acceleration.command'
       - 'tests/test_hud_display_update.py'
       - '.github/workflows/check-mac-vision.yml'
 permissions:
@@ -86,6 +88,7 @@ jobs:
             timeout 180s xvfb-run -a -s '-screen 0 1920x462x24' python -u scripts/render_hud_signatures.py /tmp/carrot hud-preview
             timeout 300s xvfb-run -a -s '-screen 0 1920x462x24' python -u scripts/render_hud_warp.py /tmp/carrot hud-preview
             timeout 300s xvfb-run -a -s '-screen 0 1920x462x24' python -u scripts/render_hud_warp_modes.py /tmp/carrot hud-preview
+            timeout 180s xvfb-run -a -s '-screen 0 1920x462x24' python -u scripts/verify_hud_accel_settings.py /tmp/carrot hud-preview
             git fetch --depth 1 origin 0a16623d8c0a0c7e840e5e69f70e820dea261c78
             git show 0a16623d8c0a0c7e840e5e69f70e820dea261c78:MacVision/hud_warp.py > /tmp/prior-hud-warp.py
             timeout 240s xvfb-run -a -s '-screen 0 1920x462x24' python -u scripts/compare_hud_warp_sweep.py /tmp/carrot hud-preview /tmp/prior-hud-warp.py

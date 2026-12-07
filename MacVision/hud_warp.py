@@ -31,6 +31,43 @@ THEMES = ('ar','technology','premium','bmw','hyundai','tesla','fusion')
 def finite(x):
     return type(x) in (float, int) and math.isfinite(x)
 
+
+# Local display tuning; existing installations keep all original defaults.
+THRESHOLD_KEYS = ("motion_warp_on_mps2", "motion_warp_off_mps2", "motion_warp_dwell_s")
+DEFAULT_THRESHOLDS = (ON_ACCEL, OFF_ACCEL, DWELL_S)
+
+
+def validate_thresholds(data):
+    """Reject malformed settings as a group; never clamp toward easier activation."""
+    if not isinstance(data, dict):
+        raise ValueError("加速度設定必須是物件。")
+    values = tuple(data.get(key, default) for key, default in zip(THRESHOLD_KEYS, DEFAULT_THRESHOLDS))
+    try:
+        valid = all(finite(value) for value in values)
+    except (OverflowError, ValueError):
+        valid = False
+    if not valid:
+        raise ValueError("請輸入有限數字；不可使用空值、布林值、字串、NaN 或無限大。")
+    on, off, dwell = map(float, values)
+    if not .5 <= on <= 4.:
+        raise ValueError("啟動加速度範圍為 0.5–4.0 m/s²。")
+    if not .1 <= off <= 3.9 or off + .1 > on + 1e-9:
+        raise ValueError("退出加速度至少 0.1 m/s²，且須比啟動值低至少 0.1 m/s²。")
+    if not .30 <= dwell <= 2.:
+        raise ValueError("持續時間範圍為 0.30–2.00 秒。")
+    return on, off, dwell
+
+
+def threshold_settings(data):
+    """Missing keys use defaults; any invalid group falls back to all defaults."""
+    try:
+        return validate_thresholds(data)
+    except ValueError:
+        return DEFAULT_THRESHOLDS
+
+
+WARP_THRESHOLDS = threshold_settings(_warp_config)
+
 def allowed(s):
     if (getattr(s,'onroad',False) is not True
         or getattr(s,'gear_valid',False) is not True
@@ -51,7 +88,11 @@ def allowed(s):
 
 class WarpGate:
     """A renderer-local latch. Warnings/invalid data cut immediately, never fade."""
-    def __init__(self): self.reset()
+    def __init__(self, config=None):
+        # Read once, not each frame. Reset clears animation but retains tuning.
+        self.on_accel, self.off_accel, self.dwell_s = (WARP_THRESHOLDS if config is None
+                                                    else threshold_settings(config))
+        self.reset()
     def reset(self):
         self.last_t=None; self.pending=None; self.active=False; self.amount=0.
         self.phase=0.; self.context=None; self.last_state=None; self.received=None
@@ -72,20 +113,20 @@ class WarpGate:
             self.pending=None; self.active=False; self.amount=0.; self.phase=0.
             return 0.
         a=s.accel_mps2
-        if self.active and a<OFF_ACCEL:
+        if self.active and a<self.off_accel:
             self.active=False; self.pending=None
         if not self.active:
-            if a>=ON_ACCEL:
+            if a>=self.on_accel:
                 if self.pending is None: self.pending=now
-                if now-self.pending>=DWELL_S-1e-9:
+                if now-self.pending>=self.dwell_s-1e-9:
                     self.active=True; self.pending=None
             else: self.pending=None
         if self.active:
-            target=.6+.4*min(1.,max(0.,(a-ON_ACCEL)/1.7))
+            target=.6+.4*min(1.,max(0.,(a-self.on_accel)/1.7))
             self.amount=min(target,self.amount+dt/ATTACK_S)
         else:
             self.amount=max(0.,self.amount-dt/FADE_S)
-        self.phase=(self.phase+dt*(.75+.15*max(0.,a-ON_ACCEL)))%1.
+        self.phase=(self.phase+dt*(.75+.15*max(0.,a-self.on_accel)))%1.
         return self.amount
 
 
