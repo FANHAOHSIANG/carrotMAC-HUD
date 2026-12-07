@@ -85,6 +85,7 @@ jobs:
             timeout 480s xvfb-run -a -s '-screen 0 1920x462x24' python -u scripts/render_hud_themes.py /tmp/carrot hud-preview
             timeout 180s xvfb-run -a -s '-screen 0 1920x462x24' python -u scripts/render_hud_signatures.py /tmp/carrot hud-preview
             timeout 300s xvfb-run -a -s '-screen 0 1920x462x24' python -u scripts/render_hud_warp.py /tmp/carrot hud-preview
+            timeout 300s xvfb-run -a -s '-screen 0 1920x462x24' python -u scripts/render_hud_warp_modes.py /tmp/carrot hud-preview
             git fetch --depth 1 origin 0a16623d8c0a0c7e840e5e69f70e820dea261c78
             git show 0a16623d8c0a0c7e840e5e69f70e820dea261c78:MacVision/hud_warp.py > /tmp/prior-hud-warp.py
             timeout 240s xvfb-run -a -s '-screen 0 1920x462x24' python -u scripts/compare_hud_warp_sweep.py /tmp/carrot hud-preview /tmp/prior-hud-warp.py

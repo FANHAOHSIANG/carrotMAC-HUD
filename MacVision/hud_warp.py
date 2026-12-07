@@ -6,8 +6,18 @@ import math
 from hud_signature import SIGNATURES
 from hud_style import read_config
 
-# Local opt-in only. No changes to existing Web IDs or transport.
-WARP_ENABLED = read_config().get("motion_warp",False) is True
+# Local opt-in only. Existing configs keep the latest sweep; neither style
+# can turn the master switch on. Unknown values fail back to the same default.
+WARP_STYLES = ("classic", "sweep")
+WARP_STYLE_NAMES = ("經典光條（舊版）", "連續後掠（新版）")
+
+def warp_style_choice(data):
+    value = data.get("motion_warp_style") if isinstance(data, dict) else None
+    return value if isinstance(value, str) and value in WARP_STYLES else "sweep"
+
+_warp_config = read_config()
+WARP_ENABLED = _warp_config.get("motion_warp", False) is True
+WARP_STYLE = warp_style_choice(_warp_config)
 
 ON_ACCEL = 1.8
 OFF_ACCEL = 1.2
@@ -103,6 +113,41 @@ def _exclude(seg,rect):
     return tuple(result)
 
 
+# Preserve the exact 0a16623 geometry, clipping, hue and cost cap.
+def streaks_classic(cx,phase,amount,theme,level,night,navigation):
+    """Screen-space background decoration. No world/road points or fake objects."""
+    if theme not in THEMES or level not in ('low','medium') or not all(map(finite,(cx,phase,amount))): return ()
+    if not .24<cx<.55 or amount<=0: return ()
+    amount=min(1.,amount); rgb=SIGNATURES.get(theme,SIGNATURES['technology'])[1]
+    cap=(105 if level=='low' else 225)*(.45 if night else 1.)
+    if theme=='tesla': cap*=.65
+    right=.704 if navigation else .574
+    # Fixed current layout regions: never alter instrument, accel, TPMS or cards.
+    exclusions=((.58,.04,.68,.49),(.625,.70,.713,1.))
+    result=[]
+    for side in (-1,1):
+        planes=((1,0,-.205),(-1,0,right),(0,1,-.09),(0,-1,.94),
+                (side,0,-side*cx-.072),(side,-.27,-side*cx-.072+.27*.34))
+        for i in range(12):
+            target=(-.22 if side<0 else 1.22, -.32+i*.158)
+            for j in range(2):
+                u=(phase+i*.073+j*.5)%1.
+                start=.12+.84*u; end=min(1.2,start+.24+.25*u*amount)
+                seg=tuple(v for t in (start,end) for v in (cx+(target[0]-cx)*t,.34+(target[1]-.34)*t))
+                seg=_clip(seg,planes)
+                if seg is None: continue
+                pieces=(seg,)
+                for rect in exclusions:
+                    pieces=tuple(p for s in pieces for p in _exclude(s,rect))
+                alpha=round(cap*amount*min(1.,u*9.,(1.-u)*9.))
+                if alpha<=0: continue
+                thick=(1.4+5.5*u*amount) if i%3==0 else (.9+2.5*u*amount)
+                # No full-screen bloom. Limited halo, mid and bright core.
+                for p in pieces:
+                    for width,gain in ((thick+12.,.10),(thick+4.,.26),(thick,1.)):
+                        result.append((*p,width,rgb,round(alpha*gain)))
+    return tuple(result[:MAX_DRAW_CALLS])
+
 def particle_segment(cx, side, lane, u, amount, navigation):
     """One persistent ray, projected from decreasing depth. No vertical drift.
 
@@ -161,6 +206,13 @@ def streaks(cx,phase,amount,theme,level,night,navigation):
     return tuple(result[:MAX_DRAW_CALLS])
 
 
+def selected_streaks(cx, phase, amount, theme, level, night, navigation, *, style=None):
+    """Select ONE geometry; both share the renderer's unchanged WarpGate."""
+    choice = WARP_STYLE if style is None else style
+    fn = streaks_classic if choice == "classic" else streaks
+    return fn(cx, phase, amount, theme, level, night, navigation)
+
+
 def tick_renderer(renderer,s,now):
     from hud_style import HUD_THEME, MOTION_OPTIONS
     gate=getattr(renderer,'_mac_warp_gate',None)
@@ -170,7 +222,7 @@ def tick_renderer(renderer,s,now):
              and MOTION_OPTIONS.get('motion') is True
              and renderer._mac_reference_layout(s))
     gate.step(s,now,enabled=enabled,context=(HUD_THEME,renderer.screen_mode,
-              renderer._effective_screen_mode(s),MOTION_OPTIONS.get('level'),MOTION_OPTIONS.get('night')))
+              renderer._effective_screen_mode(s),MOTION_OPTIONS.get('level'),MOTION_OPTIONS.get('night'),WARP_STYLE))
 
 
 def draw_background(rl,renderer,state):
@@ -184,6 +236,6 @@ def draw_background(rl,renderer,state):
     cx=(w*.5+offset-shift)/w
     # Monitor shift is much larger than the compact-navigation shift.
     navigation=abs(shift/w)<.12
-    for x,y,xx,yy,width,rgb,a in streaks(cx,gate.phase,gate.amount,HUD_THEME,
+    for x,y,xx,yy,width,rgb,a in selected_streaks(cx,gate.phase,gate.amount,HUD_THEME,
                                        MOTION_OPTIONS['level'],MOTION_OPTIONS['night'],navigation):
         rl.draw_line_ex(rl.Vector2(x*w,y*h),rl.Vector2(xx*w,yy*h),width*h/480.,rl.Color(*rgb,a))

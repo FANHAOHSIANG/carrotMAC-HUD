@@ -4,6 +4,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from hud_style import (CONFIG, PHOTO_PATH, THEMES, THEME_NAMES, PANEL_MODES, STYLES,
                        read_config, theme_choice, panel_choice, background_opacity)
+from hud_warp import WARP_STYLES, WARP_STYLE_NAMES, warp_style_choice
 
 def ask(prompt, labels, current):
     script = """on run argv
@@ -18,6 +19,14 @@ end run"""
     if p.returncode or p.stdout.strip() not in labels:
         raise SystemExit("已取消，設定未儲存。")
     return labels.index(p.stdout.strip())
+
+def choose_warp_style(data):
+    """Keep the saved choice while off; ask without enabling any other effect."""
+    if data.get("motion_warp") is True:
+        current = WARP_STYLE_NAMES[WARP_STYLES.index(warp_style_choice(data))]
+        index = ask("快速加速背景樣式（兩種均保留，不疊加）",
+                    list(WARP_STYLE_NAMES), current)
+        data["motion_warp_style"] = WARP_STYLES[index]
 
 def main():
     data=read_config()
@@ -62,6 +71,7 @@ def main():
         data["motion_level"]=levels[ask("動態特效亮度（停車驗證後使用）",labels,labels[levels.index(old) if old in levels else 0])]
         if data["motion_level"]!="off":
             data["motion_warp"]=bool(ask("快速加速兩側背景流光（取代一般速度光流）",yes,yes[int(data.get("motion_warp") is True)]))
+            choose_warp_style(data)
             for key,label in (("motion_accel","速度與加減速光流"),("motion_turn","方向燈周邊光效"),
                               ("motion_hazard","雙黃燈同步光效"),("motion_night","保守亮度（非自動感光）")):
                 data[key]=bool(ask(label,yes,yes[int(data.get(key,True) is True)]))
