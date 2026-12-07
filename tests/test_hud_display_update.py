@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from update_hud_locale import CLUSTER_LIMIT_PATCH, GEAR_PATCH, PARITY_PATCH, SOURCE_LABEL_PATCH, RENDERER, apply_hud_patches
+from update_hud_locale import CLUSTER_LIMIT_PATCH, GEAR_PATCH, PARITY_PATCH, SOURCE_LABEL_PATCH, SAFETY_PARITY_PATCH, RENDERER, apply_hud_patches
 
 
 class HudDisplayUpdateTests(unittest.TestCase):
@@ -113,6 +113,36 @@ class HudDisplayUpdateTests(unittest.TestCase):
         self.assertEqual(self.renderer.read_text(), self.base)
         self.assertTrue(apply_hud_patches(self.repo, patches, False))
         self.assertEqual(self.renderer.read_text(), updated)
+
+    def test_safety_parity_adds_reversible_shared_table_after_source_labels(self):
+        layout = self.gear.with_name(CLUSTER_LIMIT_PATCH)
+        layout.write_text(self.gear.read_text())
+        parity = self.gear.with_name(PARITY_PATCH)
+        source = self.gear.with_name(SOURCE_LABEL_PATCH)
+        safety = self.gear.with_name(SAFETY_PARITY_PATCH)
+        previous = self.base.replace('language = "ko"', 'language = "zh-TW"')
+        localized = previous.replace('language = "zh-TW"', 'language = "zh-TW-parity"')
+        final = localized.replace('language = "zh-TW-parity"', 'language = "zh-TW-english-sources"')
+        for path, old, new in ((parity, previous, localized), (source, localized, final)):
+            path.write_text(''.join(unified_diff(
+                old.splitlines(keepends=True), new.splitlines(keepends=True),
+                'a/renderer.py', 'b/renderer.py', n=1,
+            )))
+        safety.write_text("diff --git a/warnings.py b/warnings.py\nnew file mode 100644\n--- /dev/null\n+++ b/warnings.py\n@@ -0,0 +1 @@\n+WARNING = 'CAN'\n")
+        legacy = (self.locale, layout, parity, source)
+        patches = (*legacy, safety)
+        self.assertTrue(apply_hud_patches(self.repo, legacy, False))
+        before = self.renderer.read_bytes()
+        self.assertTrue(apply_hud_patches(self.repo, patches, False))
+        self.assertEqual(self.renderer.read_bytes(), before)
+        self.assertEqual((self.repo / "warnings.py").read_text(), "WARNING = 'CAN'\n")
+        self.assertFalse(apply_hud_patches(self.repo, patches, False))
+        self.assertTrue(apply_hud_patches(self.repo, patches, True))
+        self.assertFalse((self.repo / "warnings.py").exists())
+        self.assertEqual(self.renderer.read_text(), self.base)
+        self.assertFalse(apply_hud_patches(self.repo, patches, True))
+        self.assertTrue(apply_hud_patches(self.repo, patches, False))
+        self.assertEqual(self.renderer.read_bytes(), before)
 
     def test_conflict_leaves_other_patch_unapplied(self):
         local = self.base.replace('gear_screen = False', 'gear_screen = "custom"')

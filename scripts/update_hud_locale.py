@@ -25,12 +25,13 @@ MODE7_MAP_PATCH = 'carrot-hud-mode7-map.patch'
 CLUSTER_LIMIT_PATCH = 'carrot-hud-cluster-speed-limit.patch'
 PARITY_PATCH = 'carrot-hud-zh-tw-parity.patch'
 SOURCE_LABEL_PATCH = 'carrot-hud-english-sources.patch'
+SAFETY_PARITY_PATCH = 'carrot-hud-safety-parity.patch'
 DISPLAY_PATCHES = (
     'carrot-hud-zh-tw.patch', GEAR_PATCH, 'carrot-hud-nav-clock.patch',
     'carrot-hud-amap-exit.patch',
     'carrot-hud-nav-alerts.patch', 'carrot-hud-alert-placement.patch',
     NAV_LAYOUT_PATCH, NAV_TEXT_ROUTE_PATCH, MODE7_MAP_PATCH, ALERT_POSITION_PATCH,
-    CLUSTER_LIMIT_PATCH, PARITY_PATCH, SOURCE_LABEL_PATCH,
+    CLUSTER_LIMIT_PATCH, PARITY_PATCH, SOURCE_LABEL_PATCH, SAFETY_PARITY_PATCH,
 )
 
 
@@ -173,7 +174,7 @@ def apply_hud_patches(carrot, patches, rollback):
         patches = adapt_native_mode7(carrot, patches, temporary)
         # Earlier overlays can depend on hunks from an absent later layer.
         # A fully unapplied stack is a no-op, but a partial installation is not.
-        if rollback and patches and patches[-1].name in (PARITY_PATCH, SOURCE_LABEL_PATCH):
+        if rollback and patches and patches[-1].name in (PARITY_PATCH, SOURCE_LABEL_PATCH, SAFETY_PARITY_PATCH):
             first = subprocess.run(['git', '-C', str(carrot), 'apply', '--check', str(patches[0])],
                                    capture_output=True)
             if first.returncode == 0 and all_layers_uninstalled(carrot, patches):
@@ -191,7 +192,7 @@ def _apply_hud_patches(carrot, patches, rollback):
 
     # Later overlays replace hunks from earlier ones, so unwind them first.
     layers_to_install = []
-    while patches and patches[-1].name in (NAV_LAYOUT_PATCH, NAV_TEXT_ROUTE_PATCH, MODE7_MAP_PATCH, ALERT_POSITION_PATCH, CLUSTER_LIMIT_PATCH, PARITY_PATCH, SOURCE_LABEL_PATCH):
+    while patches and patches[-1].name in (NAV_LAYOUT_PATCH, NAV_TEXT_ROUTE_PATCH, MODE7_MAP_PATCH, ALERT_POSITION_PATCH, CLUSTER_LIMIT_PATCH, PARITY_PATCH, SOURCE_LABEL_PATCH, SAFETY_PARITY_PATCH):
         layout = patches[-1]
         installed = applies(('--reverse',), layout)
         if rollback and installed:

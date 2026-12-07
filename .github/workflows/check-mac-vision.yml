@@ -42,6 +42,7 @@ jobs:
           import subprocess
           carrot=Path("/tmp/carrot")
           subprocess.run(["git","-C",str(carrot),"add","-A"],check=True)
+          assert apply_hud_patches(carrot, patches[:-3], False)
           assert apply_hud_patches(carrot, patches[:-2], False)
           assert apply_hud_patches(carrot, patches[:-1], False)
           assert apply_hud_patches(carrot, patches, False)
@@ -51,8 +52,10 @@ jobs:
           subprocess.run(["git","-C",str(carrot),"diff","--exit-code"],check=True)
           assert not subprocess.check_output(["git","-C",str(carrot),"ls-files","--others","--exclude-standard"])
           assert apply_hud_patches(carrot, patches, False)
+          sys.path.insert(0, str(carrot))
           sys.path.insert(0, str(carrot / "openpilot/selfdrive/carrot/cluster"))
-          from cluster_display import cluster_text, localize_slowdown_label, localize_hud_text
+          from cluster_display import cluster_text, localize_slowdown_label, localize_hud_text, localize_navi_debug_line
+          from openpilot.common.hud_locale_zh_tw import localize_alert_zh_tw
           for raw, translated in (("vTurn","vTurn"),("PRE","PRE"),("OSM","OSM"),("NOO","NOO"),("gas","GAS"),("route","ROUTE"),("atc","ATC"),("atc2","ATC2"),("tbt","TBT")):
               assert localize_slowdown_label("zh-TW", raw) == translated
               assert localize_slowdown_label("en", raw) == raw
@@ -61,6 +64,14 @@ jobs:
           assert cluster_text("zh-TW", "driving_mode_sport") == "動態"
           assert localize_hud_text("zh-TW", "MAC READY") == "MAC 已就緒"
           assert localize_hud_text("zh-TW", "MAC READY extra diagnostic") == "MAC READY extra diagnostic"
+          for raw, translated in (("CAN Bus Disconnected: Check Connections","CAN 匯流排中斷：請檢查連線"),("전방 물체 주의","注意前方物體"),("Drive Above 30 km/h","請以高於 30 km/h 的速度行駛")):
+              assert localize_alert_zh_tw(raw) == translated
+              assert localize_alert_zh_tw(translated) == translated
+          assert localize_alert_zh_tw("Unknown CAN E-123") == "Unknown CAN E-123"
+          assert localize_navi_debug_line("zh-TW", "Route points: 123") == "路線點數：123"
+          assert localize_navi_debug_line("zh-TW", "Road: ATC: 우회전로") == "道路：ATC: 우회전로"
+          assert localize_navi_debug_line("en", "Route points: 123") == "Route points: 123"
+          assert localize_hud_text("zh-TW", "3D GUIDE") == "3D 導引"
           PY
           python scripts/check_amap_exit_display.py /tmp/carrot
           dest=/tmp/carrot/openpilot/selfdrive/carrot/cluster
