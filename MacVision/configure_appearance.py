@@ -55,12 +55,13 @@ def main():
                 temp.unlink(missing_ok=True)
         if photo and not PHOTO_PATH.is_file():
             raise SystemExit("尚未匯入照片，請選擇新照片。")
-    if t in ("ar","technology"):
+    if t in ("ar","technology","premium","bmw","hyundai","tesla","fusion"):
         levels=["off","low","medium"]
         labels=["關閉","低亮度","中亮度"]
         old=data.get("motion_level","off")
-        data["motion_level"]=levels[ask("AR 速度光條與周邊動態特效",labels,labels[levels.index(old) if old in levels else 0])]
+        data["motion_level"]=levels[ask("動態特效亮度（停車驗證後使用）",labels,labels[levels.index(old) if old in levels else 0])]
         if data["motion_level"]!="off":
+            data["motion_warp"]=bool(ask("快速加速兩側背景流光（取代一般速度光流）",yes,yes[int(data.get("motion_warp") is True)]))
             for key,label in (("motion_accel","速度與加減速光流"),("motion_turn","方向燈周邊光效"),
                               ("motion_hazard","雙黃燈同步光效"),("motion_night","保守亮度（非自動感光）")):
                 data[key]=bool(ask(label,yes,yes[int(data.get(key,True) is True)]))

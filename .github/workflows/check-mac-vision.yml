@@ -84,6 +84,7 @@ jobs:
             python MacVision/hud_cjk_font.py
             timeout 480s xvfb-run -a -s '-screen 0 1920x462x24' python -u scripts/render_hud_themes.py /tmp/carrot hud-preview
             timeout 180s xvfb-run -a -s '-screen 0 1920x462x24' python -u scripts/render_hud_signatures.py /tmp/carrot hud-preview
+            timeout 180s xvfb-run -a -s '-screen 0 1920x462x24' python -u scripts/render_hud_warp.py /tmp/carrot hud-preview
           fi
           python MacVision/install.py "$dest" --remove
           for f in cluster_models.py cluster_live.py cluster_renderer.py cluster_scene.py cluster_route_replay.py; do cmp "/tmp/cluster-before/$f" "$dest/$f"; done
