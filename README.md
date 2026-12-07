@@ -168,6 +168,14 @@ Apple Silicon Mac、macOS 15 以上、完整 Xcode（Swift 6.2 或更新）、Ho
 雙擊 `02-Start.command`，它會開啟修改版 JetLink App，並在 Terminal 執行 HUD helper。先維持 Mac 登入桌面、電源接妥且不睡眠。
 在修改版 App 選用 CoreML/ANE 模式；Carrot 的這個版本只辨識符合 Mac peer 條件的 ORT/CoreML 裝置。等待 C4 大模型模型下載/準備/連線完成。模型選擇與推論流程由原本 CarrotPilot 和 JetLink 管理，本補丁沒有重寫模型。
 HUD helper 會等待車輛 onroad 或 `ClusterHudDebug >= 1`，以及 TURZX 接上。熄火且 debug=0 時會結束顯示；需要時 launcher 會重新啟動 helper。`ClusterHud=0` 不會禁止 Mac 上的 HUD。
+
+### Carrot Web 獨立 HUD 控制
+
+配合 C4 Test 端新增設定的版本，停車後可在「設定 → 顯示 → 外接 HUD」分別選擇 C4 直連與 Mac 外接 HUD。Mac 的啟用設定 `ClusterMacHudEnabled`（0 關閉、1 啟用，預設 1）只控制 HUD helper 的顯示，原本點火／除錯條件仍適用。關閉後既有 mode-watch 退出並清理顯示資源，App 的模型推理連線維持原狀；再次啟用時等待 helper 自動開啟。舊 C4 沒有此欄位時沿用原本自動啟動行為。
+
+`ClusterMacHudLanguage` 0 跟隨裝置、1 繁中、2 英文、3 韓文，只控制 Mac 本機渲染文字；C4 已產生的警告原文維持不變。風格 1–7 保留舊值，8–11 分別為原廠高級感、科技感、資訊清楚、綜合版。速度光效、強度及快速加速流光的 0 皆沿用 Mac 本機設定。流光仍只在支援風格、速度光效開啟及低／中強度下作動，既有警告、方向燈、煞車及 P/R 防護條件不變。
+
+Mac 需要最新版 `03-Update.command` 更新顯示 helper 與風格檔案；C4 亦需包含對應設定，舊版本的未支援欄位不會控制 Mac。請於停車狀態完成更新及顯示驗證。
 `03-Check.command` 會連續五秒顯示封包新鮮度與 USB 輸出 heartbeat。封包年齡應小於 0.5 秒、output heartbeat 小於 3 秒。
 先停車測試：確認速度/ACC/導航資料更新、拔掉 TURZX 後大模型仍正常、停止 helper 後 App 仍正常、重新插入後能恢復。Big Model 連線成功與 HUD 成功是兩個獨立檢查，不可只看綠色圖示。
 如果這個基底版本的 App 出現官方更新選項，關閉自動下載/安裝，避免官方 App 替換這個客製 build。

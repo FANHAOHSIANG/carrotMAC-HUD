@@ -624,6 +624,22 @@ def remote_motion(values, local):
         result["level"]="off"
     return result
 
+
+def remote_warp(values, local):
+    """0/missing/invalid preserves local; only explicit 1/2 can override."""
+    import base64
+    if not isinstance(values, dict):
+        return local
+    encoded = values.get("ClusterMacHudWarp")
+    if not isinstance(encoded, str) or len(encoded) > 16:
+        return local
+    try:
+        raw = base64.b64decode(encoded, validate=True)
+    except (ValueError, TypeError):
+        return local
+    return {b"1": False, b"2": True}.get(raw, local)
+
+
 def refresh_remote(now=None):
     """Apply a complete fresh snapshot at a display-only polling boundary."""
     global _remote_next, HUD_THEME, HUD_PANEL, PHOTO_ENABLED, PHOTO_OPACITY
@@ -653,6 +669,9 @@ def refresh_remote(now=None):
         # settings until the next fresh settings packet; old hosts use local.
         HUD_THEME,HUD_PANEL,PHOTO_ENABLED,PHOTO_OPACITY=remote_appearance(settings,_REMOTE_LOCAL)
         MOTION_OPTIONS.update(remote_motion(settings,_REMOTE_MOTION_LOCAL))
+        warp = sys.modules.get("hud_warp")
+        if warp is not None and hasattr(warp, "LOCAL_WARP_ENABLED"):
+            warp.WARP_ENABLED = remote_warp(settings, warp.LOCAL_WARP_ENABLED)
     except (OSError,ValueError,TypeError,KeyError,AttributeError):
         return
 

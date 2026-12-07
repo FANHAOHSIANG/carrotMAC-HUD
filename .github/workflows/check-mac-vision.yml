@@ -8,6 +8,7 @@ on:
       - 'MacVision/**'
       - 'overlays/**'
       - 'scripts/update_hud_locale.py'
+      - 'scripts/check_hud_web_controls.py'
       - 'scripts/render_hud*.py'
       - 'tests/test_hud_display_update.py'
       - '.github/workflows/check-mac-vision.yml'
@@ -59,6 +60,7 @@ jobs:
           import subprocess
           carrot=Path("/tmp/carrot")
           subprocess.run(["git","-C",str(carrot),"add","-A"],check=True)
+          assert apply_hud_patches(carrot, patches[:-4], False)
           assert apply_hud_patches(carrot, patches[:-3], False)
           assert apply_hud_patches(carrot, patches[:-2], False)
           assert apply_hud_patches(carrot, patches[:-1], False)
@@ -90,6 +92,7 @@ jobs:
           assert localize_navi_debug_line("en", "Route points: 123") == "Route points: 123"
           assert localize_hud_text("zh-TW", "3D GUIDE") == "3D 導引"
           PY
+          python scripts/check_hud_web_controls.py /tmp/carrot
           python scripts/check_amap_exit_display.py /tmp/carrot
           dest=/tmp/carrot/openpilot/selfdrive/carrot/cluster
           cp -r "$dest" /tmp/cluster-before
