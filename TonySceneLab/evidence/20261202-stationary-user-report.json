@@ -1,0 +1,29 @@
+{
+  "source": "user-provided Mac terminal JSON and screenshot, 2026-12-02, UTC+8",
+  "mode": "stationary_snapshot_readonly",
+  "pairs": 844,
+  "no_pair": 2858,
+  "errors": 0,
+  "max_ms": 103.43362499997966,
+  "sum_ms": 56631.06839800178,
+  "mean_ms": 67.09842227251396,
+  "limitations": [
+    "no cross-camera identity",
+    "no metric depth",
+    "no world motion",
+    "no control",
+    "no independent concurrent Jetlink latency evidence"
+  ],
+  "interpretation": {
+    "poll_acceptance_fraction": 0.22798487304159915,
+    "processing_rate_reciprocal_hz": 14.903480083907095,
+    "actual_wall_clock_fps": null,
+    "no_pair_reason_counts": null,
+    "observed_road_labels": [
+      "car",
+      "person"
+    ],
+    "wide_detection_not_verified": true,
+    "notes": "No_pair counts are polling outcomes, not dropped frames. Duration and per-stage timings were not provided; no accuracy or driving validation."
+  }
+}

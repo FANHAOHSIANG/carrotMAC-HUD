@@ -1,0 +1,19 @@
+name: Tony external HUD lab
+on:
+  push:
+    paths:
+      - 'TonySceneLab/**'
+      - '.github/workflows/tony-scene-lab.yml'
+  workflow_dispatch:
+jobs:
+  unit:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest -v test_scene_lab.py
+        working-directory: TonySceneLab
+      - run: python pair_audit.py --self-test
+        working-directory: TonySceneLab

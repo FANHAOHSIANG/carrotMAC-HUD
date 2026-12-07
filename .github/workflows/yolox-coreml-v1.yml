@@ -1,0 +1,74 @@
+name: Offline YOLOX Core ML V1
+on:
+  push:
+    branches: [test/tony-external-hud-20261130]
+    paths: [scripts/yolox_coreml_v1.py, .github/workflows/yolox-coreml-v1.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  decoder:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: |
+          python -m pip install 'numpy<2'
+          python -m py_compile scripts/yolox_coreml_v1.py
+          python scripts/yolox_coreml_v1.py --self-test
+  public-road:
+    if: github.ref == 'refs/heads/test/tony-external-hud-20261130'
+    needs: decoder
+    runs-on: macos-14
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify architecture and install isolated research dependencies
+        run: |
+          test "$(uname -m)" = arm64
+          python -m pip install 'numpy<2' 'torch==2.5.1' 'torchvision==0.20.1' 'coremltools==8.3.0' 'opencv-python-headless==4.10.0.84' loguru tqdm ninja tabulate psutil pycocotools thop tensorboard
+          git clone https://github.com/Megvii-BaseDetection/YOLOX.git "$RUNNER_TEMP/yolox"
+          git -C "$RUNNER_TEMP/yolox" checkout 6ddff4824372906469a7fae2dc3206c7aa4bbaee
+      - name: Fetch KITTI 0052 for noncommercial offline research only
+        run: |
+          mkdir -p "$RUNNER_TEMP/kitti" "$RUNNER_TEMP/road-frames" evidence
+          curl --fail --location --retry 2 --max-time 420 -o "$RUNNER_TEMP/drive.zip" https://s3.eu-central-1.amazonaws.com/avg-kitti/raw_data/2011_09_26_drive_0052/2011_09_26_drive_0052_sync.zip
+          curl --fail --location --retry 2 --max-time 60 -o "$RUNNER_TEMP/calib.zip" https://s3.eu-central-1.amazonaws.com/avg-kitti/raw_data/2011_09_26_calib.zip
+          shasum -a 256 "$RUNNER_TEMP/drive.zip" "$RUNNER_TEMP/calib.zip" > evidence/archive-sha256.txt
+          python - <<'PY'
+          from pathlib import Path
+          import os, zipfile, hashlib, json
+          root=Path(os.environ["RUNNER_TEMP"])
+          with zipfile.ZipFile(root/"drive.zip") as z:
+              frames=sorted(n for n in z.namelist() if "/image_02/data/" in n and n.endswith(".png"))
+              assert len(frames)>=8, len(frames)
+              for n in frames[:8]:
+                  (root/"road-frames"/Path(n).name).write_bytes(z.read(n))
+              metadata=[n for n in z.namelist() if "/image_02/timestamps.txt" in n or "/image_03/timestamps.txt" in n]
+              assert len(metadata)>=2
+              hashes={n:hashlib.sha256(z.read(n)).hexdigest() for n in metadata}
+          with zipfile.ZipFile(root/"calib.zip") as z:
+              hashes.update({n:hashlib.sha256(z.read(n)).hexdigest() for n in z.namelist() if n.endswith(".txt")})
+          Path("evidence/data-provenance.json").write_text(json.dumps({"dataset":"KITTI Raw 2011_09_26_drive_0052_sync","source":"https://www.cvlibs.net/datasets/kitti/raw_data.php","license":"CC BY-NC-SA 3.0; noncommercial research only","attribution":"Andreas Geiger, Philip Lenz, Raquel Urtasun; CVPR 2012","selected_frames":frames[:8],"metadata_sha256":hashes,"scope":"left color camera still-frame parity only, not synchronization, tracking or accuracy"},indent=2))
+          PY
+      - name: Run Nano on hosted Apple Silicon (not user M4)
+        run: |
+          python scripts/yolox_coreml_v1.py --source "$RUNNER_TEMP/yolox" --images "$RUNNER_TEMP/road-frames" --out "$RUNNER_TEMP/results-nano" --variant nano --repeat 3 --data-url https://www.cvlibs.net/datasets/kitti/raw_data.php --data-license 'CC BY-NC-SA 3.0; offline research' --confirm-offline
+      - name: Preserve numeric evidence only
+        if: always()
+        run: |
+          if test -f "$RUNNER_TEMP/results-nano/report.json"; then
+            cp "$RUNNER_TEMP/results-nano/report.json" evidence/nano-report.json
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: yolox-v1-research-evidence
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 14
