@@ -27,6 +27,7 @@ ATTACK_S = .18
 FADE_S = .25
 MAX_GAP_S = .25
 MAX_DRAW_CALLS = 400
+ACTIVE_FALL_PER_S = 2.0  # Decorative intensity only; never delays safety cut.
 THEMES = ('ar','technology','premium','bmw','hyundai','tesla','fusion')
 
 def finite(x):
@@ -122,23 +123,35 @@ def apply_remote_settings(values):
     WARP_ENABLED, WARP_STYLE, WARP_THRESHOLDS, REMOTE_WARP_STATUS = remote_preferences(values)
 
 
+def block_reason(s):
+    """Renderer-local diagnostics, sharing the exact original admission policy."""
+    checks = ((getattr(s, 'onroad', False) is not True, 'offroad'),
+              (getattr(s, 'gear_valid', False) is not True, 'gear_invalid'),
+              (getattr(s, 'road_edge_filter_active', False) is not True, 'model_stale'),
+              (getattr(s, 'gear_text', None) != 'D', 'not_drive'),
+              (getattr(s, 'camera_view_mode', None) != 0, 'camera_view'),
+              (bool(getattr(s, 'surround_view_active', True)), 'surround_view'),
+              (getattr(s, 'alert', None) is not None, 'alert'))
+    for blocked, reason in checks:
+        if blocked:
+            return reason
+    for key in ('left_signal', 'right_signal', 'left_blindspot', 'right_blindspot',
+                'hard_brake_predicted', 'longitudinal_plan_fcw', 'should_stop',
+                'longitudinal_plan_should_stop', 'live_brake_lamps'):
+        if getattr(s, key, False):
+            return key
+    if getattr(s, 'lane_change', None) or getattr(s, 'lane_change_phase', 'off') not in ('idle', 'off', 'inactive'):
+        return 'lane_change'
+    v, a = getattr(s, 'speed_kph', None), getattr(s, 'accel_mps2', None)
+    if not finite(v) or not 1 <= v <= 350:
+        return 'speed_invalid'
+    if not finite(a) or not 0 < a <= 8:
+        return 'accel_nonpositive_or_invalid'
+    return None
+
+
 def allowed(s):
-    if (getattr(s,'onroad',False) is not True
-        or getattr(s,'gear_valid',False) is not True
-        or getattr(s,'road_edge_filter_active',False) is not True
-        or getattr(s,'gear_text',None) != 'D'
-        or getattr(s,'camera_view_mode',None) != 0
-        or getattr(s,'surround_view_active',True)
-        or getattr(s,'alert',None) is not None):
-        return False
-    for k in ('left_signal','right_signal','left_blindspot','right_blindspot',
-              'hard_brake_predicted','longitudinal_plan_fcw','should_stop',
-              'longitudinal_plan_should_stop','live_brake_lamps'):
-        if getattr(s,k,False): return False
-    if getattr(s,'lane_change',None) or getattr(s,'lane_change_phase','off') not in ('idle','off','inactive'):
-        return False
-    v,a=getattr(s,'speed_kph',None),getattr(s,'accel_mps2',None)
-    return finite(v) and 1<=v<=350 and finite(a) and 0<a<=8
+    return block_reason(s) is None
 
 class WarpGate:
     """A renderer-local latch. Warnings/invalid data cut immediately, never fade."""
@@ -150,9 +163,12 @@ class WarpGate:
     def reset(self):
         self.last_t=None; self.pending=None; self.active=False; self.amount=0.
         self.phase=0.; self.context=None; self.last_state=None; self.received=None
+        self.reason="reset"; self.pending_s=0.
     def step(self,s,now,*,enabled,context):
-        if not enabled or not finite(now) or now<0 or not allowed(s):
-            self.reset(); return 0.
+        reason = ('disabled' if not enabled else 'invalid_clock'
+                  if not finite(now) or now < 0 else block_reason(s))
+        if reason is not None:
+            self.reset(); self.reason=reason; return 0.
         if self.context!=context or (self.last_t is not None and
                                      (now<self.last_t or now-self.last_t>MAX_GAP_S)):
             self.reset()
@@ -165,6 +181,7 @@ class WarpGate:
             self.last_state=s; self.received=now
         if self.received is None or now-self.received>MAX_GAP_S:
             self.pending=None; self.active=False; self.amount=0.; self.phase=0.
+            self.reason="telemetry_frozen"; self.pending_s=0.
             return 0.
         a=s.accel_mps2
         if self.active and a<self.off_accel:
@@ -177,11 +194,23 @@ class WarpGate:
             else: self.pending=None
         if self.active:
             target=.6+.4*min(1.,max(0.,(a-self.on_accel)/1.7))
-            self.amount=min(target,self.amount+dt/ATTACK_S)
+            if self.amount > target:
+                self.amount=max(target,self.amount-dt*ACTIVE_FALL_PER_S)
+            else:
+                self.amount=min(target,self.amount+dt/ATTACK_S)
         else:
             self.amount=max(0.,self.amount-dt/FADE_S)
         self.phase=(self.phase+dt*(.75+.15*max(0.,a-self.on_accel)))%1.
+        self.pending_s=0. if self.pending is None else max(0.,now-self.pending)
+        self.reason=("active" if self.active else "fading" if self.amount>0 else
+                     "dwell" if self.pending is not None else "below_threshold")
         return self.amount
+
+    def diagnostics(self):
+        """No disk/network I/O, no claim that Web received an acknowledgement."""
+        return {"reason":self.reason, "active":self.active, "amount":self.amount,
+                "pending_s":self.pending_s, "on_mps2":self.on_accel,
+                "off_mps2":self.off_accel, "dwell_s":self.dwell_s}
 
 
 def _clip(seg, planes):
@@ -325,6 +354,28 @@ def tick_renderer(renderer,s,now):
               renderer._effective_screen_mode(s),MOTION_OPTIONS.get('level'),MOTION_OPTIONS.get('night'),WARP_STYLE))
 
 
+
+def monitor_safe_segments(segments, regions, width, height):
+    """Clip complete stroke width/halo out of transparent native monitor gauges.
+
+    Source geometry and phase are unchanged; returned fragments retain color and
+    thickness. Regions are actual renderer design positions, not sensed objects.
+    """
+    if min(width, height) <= 0:
+        return ()
+    result=[]
+    for x,y,xx,yy,thick,rgb,alpha in segments:
+        # draw_line_ex uses this pixel thickness; pad the mask for the full halo.
+        radius=thick*height/480./2.+1.
+        pieces=((x,y,xx,yy),)
+        for l,t,r,b in regions:
+            rect=((l-radius)/width,(t-radius)/height,(r+radius)/width,(b+radius)/height)
+            pieces=tuple(q for piece in pieces for q in _exclude(piece,rect))
+        result.extend((*q,thick,rgb,alpha) for q in pieces)
+    # Splitting may add fragments. Decorative work stays bounded.
+    return tuple(result[:MAX_DRAW_CALLS])
+
+
 def draw_background(rl,renderer,state):
     from hud_style import HUD_THEME,MOTION_OPTIONS
     gate=getattr(renderer,'_mac_warp_gate',None)
@@ -336,6 +387,18 @@ def draw_background(rl,renderer,state):
     cx=(w*.5+offset-shift)/w
     # Monitor shift is much larger than the compact-navigation shift.
     navigation=abs(shift/w)<.12
-    for x,y,xx,yy,width,rgb,a in selected_streaks(cx,gate.phase,gate.amount,HUD_THEME,
-                                       MOTION_OPTIONS['level'],MOTION_OPTIONS['night'],navigation):
-        rl.draw_line_ex(rl.Vector2(x*w,y*h),rl.Vector2(xx*w,yy*h),width*h/480.,rl.Color(*rgb,a))
+    segments=selected_streaks(cx,gate.phase,gate.amount,HUD_THEME,
+                              MOTION_OPTIONS['level'],MOTION_OPTIONS['night'],navigation)
+    if not navigation:
+        from cluster_renderer import SIDE_GAUGE_LEFT_CENTER_X, SIDE_GAUGE_COLUMN_GAP, TPMS_STATUS_CENTER_X
+        mode=renderer._effective_screen_mode(state)
+        panel_offset=renderer._driving_hud_offset_design_x(mode)
+        gauge=SIDE_GAUGE_LEFT_CENTER_X+panel_offset+renderer._side_gauge_offset_design_x(mode)
+        tire=TPMS_STATUS_CENTER_X+panel_offset+renderer._tpms_offset_design_x(mode)
+        scale=w/1920.;yscale=h/462.
+        regions=tuple((l*scale,t*yscale,r*scale,b*yscale) for l,t,r,b in
+                      ((gauge-45,44,gauge+SIDE_GAUGE_COLUMN_GAP+45,375),
+                       (tire-59,350,tire+59,462)))
+        segments=monitor_safe_segments(segments,regions,w,h)
+    for x,y,xx,yy,thick,rgb,a in segments:
+        rl.draw_line_ex(rl.Vector2(x*w,y*h),rl.Vector2(xx*w,yy*h),thick*h/480.,rl.Color(*rgb,a))

@@ -1,0 +1,61 @@
+name: HUD guard trace replay
+on:
+  push:
+    branches: [test/tony-external-hud-20261130]
+    paths:
+      - 'MacVision/hud_warp.py'
+      - 'MacVision/test_hud_warp_diagnostics.py'
+      - 'scripts/replay_hud_guard_traces.py'
+      - 'scripts/fixtures/hud-anonymous-guard-traces.json'
+      - '.github/workflows/hud-guard-replay.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Existing HUD and timing tests
+        run: |
+          python -m unittest discover -s MacVision -v
+          python -m unittest discover -s DualCamera/tests -v
+      - name: Prepare pinned native display only
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends xvfb xauth libgl1-mesa-dri libglx-mesa0 libgl1 libxrandr2 libxi6 libxcursor1 libxinerama1 fonts-noto-cjk
+          python -m pip install raylib==5.5.0.4 numpy Pillow fonttools==4.61.1 pycapnp==2.1.0
+          git init /tmp/carrot
+          git -C /tmp/carrot fetch --depth 1 https://github.com/ajouatom/openpilot.git a564ce1dc082909b1fdc73b72e64d920336b34d6
+          git -C /tmp/carrot checkout --detach FETCH_HEAD
+          git -C /tmp/carrot apply "$GITHUB_WORKSPACE/v1/carrot-mac-helper.patch"
+          python - <<'PY'
+          import sys
+          from pathlib import Path
+          sys.path.insert(0,'scripts')
+          from update_hud_locale import apply_hud_patches
+          names=('carrot-hud-zh-tw.patch','carrot-hud-gear.patch','carrot-hud-nav-clock.patch',
+                 'carrot-hud-amap-exit.patch','carrot-hud-nav-alerts.patch','carrot-hud-alert-placement.patch',
+                 'carrot-hud-readable-nav.patch','carrot-hud-nav-text-route.patch','carrot-hud-mode7-map.patch',
+                 'carrot-hud-alert-positions.patch','carrot-hud-cluster-speed-limit.patch','carrot-hud-web-controls.patch')
+          apply_hud_patches(Path('/tmp/carrot'),tuple(Path.cwd()/'overlays/protocol3'/n for n in names),False)
+          PY
+          python MacVision/hud_cjk_font.py
+          python MacVision/install.py /tmp/carrot/openpilot/selfdrive/carrot/cluster
+          git fetch --depth 1 origin 31777dacb38c09e6ee992dc91661cade9624900e
+          git show 31777dacb38c09e6ee992dc91661cade9624900e:MacVision/hud_warp.py > /tmp/hud-warp-before.py
+      - name: Native recorded-guard replay and protected pixels
+        run: xvfb-run -a -s '-screen 0 1920x462x24' python -u scripts/replay_hud_guard_traces.py /tmp/carrot hud-guard-preview --baseline /tmp/hud-warp-before.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hud-guard-native-preview
+          path: hud-guard-preview/
+          if-no-files-found: error
+          retention-days: 30
