@@ -1,5 +1,5 @@
 diff --git a/openpilot/selfdrive/carrot/cluster/cluster_display.py b/openpilot/selfdrive/carrot/cluster/cluster_display.py
-index 4020812..b2eff70 100644
+index 4020812..0147b90 100644
 --- a/openpilot/selfdrive/carrot/cluster/cluster_display.py
 +++ b/openpilot/selfdrive/carrot/cluster/cluster_display.py
 @@ -1,6 +1,7 @@
@@ -10,7 +10,7 @@ index 4020812..b2eff70 100644
  
  
  CLUSTER_LANGUAGE_EN = "en"
-@@ -95,13 +96,13 @@ _TEXT[CLUSTER_LANGUAGE_ZH_TW] = {'driving_report': '駕駛資訊',
+@@ -95,8 +96,8 @@ _TEXT[CLUSTER_LANGUAGE_ZH_TW] = {'driving_report': '駕駛資訊',
   'device_angle': '裝置安裝角度',
   'driving_mode_eco': '節能',
   'driving_mode_safe': '安全',
@@ -21,26 +21,7 @@ index 4020812..b2eff70 100644
   'navigation': '導航',
   'next': '下一個',
   'section': '區間',
-  'average': '平均',
-- 'route': '路線',
-+ 'route': 'ROUTE',
-  'connected': '已連線',
-  'waiting': '等待連線',
-  'off_route': '偏離路線',
-@@ -222,9 +223,9 @@ HUD_ZH_LABELS = {'확인 중': '檢查中',
-  'Turn right': '右轉',
-  'Continue straight': '直行',
-  'U-turn': '迴轉',
-- 'ATC': '自動轉彎',
-- 'TBT': '轉向提示',
-- 'NOO': '導航輔助',
-+ 'ATC': 'ATC',
-+ 'TBT': 'TBT',
-+ 'NOO': 'NOO',
-  '가속': '加速',
-  '조향': '轉向',
-  '정지 예정': '即將停車',
-@@ -249,12 +250,69 @@ HUD_ZH_LABELS = {'확인 중': '檢查中',
+@@ -249,12 +250,63 @@ HUD_ZH_LABELS = {'확인 중': '檢查中',
   '흐림': '陰天'}
  
  
@@ -92,15 +73,9 @@ index 4020812..b2eff70 100644
 +  return text
 +
 +
-+HUD_SOURCE_ABBREVIATIONS = {"vturn": "vTurn", "pre": "PRE", "gas": "GAS", "route": "ROUTE",
-+                            "atc": "ATC", "atc2": "ATC2", "osm": "OSM", "noo": "NOO", "tbt": "TBT"}
-+
-+
  def localize_hud_text(language: str, text: str) -> str:
      if normalize_cluster_language(language) != CLUSTER_LANGUAGE_ZH_TW:
          return text
-+    if text.lower() in HUD_SOURCE_ABBREVIATIONS:
-+        return HUD_SOURCE_ABBREVIATIONS[text.lower()]
      for key, value in _TEXT[CLUSTER_LANGUAGE_ZH_TW].items():
          if text in (_TEXT[CLUSTER_LANGUAGE_EN].get(key), _TEXT[CLUSTER_LANGUAGE_KO].get(key)):
              return value
@@ -110,16 +85,16 @@ index 4020812..b2eff70 100644
      if text in HUD_ZH_LABELS:
          return HUD_ZH_LABELS[text]
      for prefix, translated in (("git pull 가능 +", "可更新 +"), ("SIGNAL CANDIDATES ", "號誌候選 "), ("avg ", "平均 ")):
-@@ -328,6 +386,21 @@ HUD_ZH_LABELS.update({
+@@ -328,6 +380,21 @@ HUD_ZH_LABELS.update({
  })
  
  
 +ZH_TW_SLOWDOWN_LABELS = {
-+    "tbt": "TBT", "turn": "轉彎", "vturn": "vTurn", "pre": "PRE", "osm": "OSM",
-+    "noo": "NOO", "atc": "ATC", "atc2": "ATC2",
++    "turn": "轉彎", "vturn": "彎道減速", "pre": "預減速", "osm": "地圖減速",
++    "noo": "導航輔助", "atc": "自動轉彎", "atc2": "自動轉彎",
 +    "cam": "測速", "section": "區間測速", "bump": "減速丘",
 +    "school": "學校區域", "police": "警察", "road": "道路速限",
-+    "route": "ROUTE", "model": "模型", "gas": "GAS", "eco": "節能",
++    "route": "路線", "model": "模型", "gas": "加速", "eco": "節能",
 +    "apply": "減速", "curve": "彎道", "ramp": "匝道", "limit": "速限",
 +}
 +

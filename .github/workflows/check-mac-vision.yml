@@ -42,6 +42,7 @@ jobs:
           import subprocess
           carrot=Path("/tmp/carrot")
           subprocess.run(["git","-C",str(carrot),"add","-A"],check=True)
+          assert apply_hud_patches(carrot, patches[:-2], False)
           assert apply_hud_patches(carrot, patches[:-1], False)
           assert apply_hud_patches(carrot, patches, False)
           assert not apply_hud_patches(carrot, patches, False)

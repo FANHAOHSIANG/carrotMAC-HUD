@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from update_hud_locale import CLUSTER_LIMIT_PATCH, GEAR_PATCH, PARITY_PATCH, RENDERER, apply_hud_patches
+from update_hud_locale import CLUSTER_LIMIT_PATCH, GEAR_PATCH, PARITY_PATCH, SOURCE_LABEL_PATCH, RENDERER, apply_hud_patches
 
 
 class HudDisplayUpdateTests(unittest.TestCase):
@@ -86,6 +86,33 @@ class HudDisplayUpdateTests(unittest.TestCase):
         self.assertTrue(apply_hud_patches(self.repo, legacy, False))
         self.assertTrue(apply_hud_patches(self.repo, patches, True))
         self.assertEqual(self.renderer.read_text(), self.base)
+
+    def test_source_labels_upgrade_preserves_published_parity_layer(self):
+        layout = self.gear.with_name(CLUSTER_LIMIT_PATCH)
+        layout.write_text(self.gear.read_text())
+        parity = self.gear.with_name(PARITY_PATCH)
+        source = self.gear.with_name(SOURCE_LABEL_PATCH)
+        previous = self.base.replace('language = "ko"', 'language = "zh-TW"')
+        localized = previous.replace('language = "zh-TW"', 'language = "zh-TW-parity"')
+        final = localized.replace('language = "zh-TW-parity"', 'language = "zh-TW-english-sources"')
+        for path, old, new in ((parity, previous, localized), (source, localized, final)):
+            path.write_text(''.join(unified_diff(
+                old.splitlines(keepends=True), new.splitlines(keepends=True),
+                'a/renderer.py', 'b/renderer.py', n=1,
+            )))
+        legacy = (self.locale, layout, parity)
+        patches = (*legacy, source)
+        self.assertTrue(apply_hud_patches(self.repo, legacy, False))
+        self.assertTrue(apply_hud_patches(self.repo, patches, False))
+        self.assertFalse(apply_hud_patches(self.repo, patches, False))
+        updated = self.renderer.read_text()
+        self.assertIn('language = "zh-TW-english-sources"', updated)
+        self.assertIn('gear_screen = True', updated)
+        self.assertTrue(apply_hud_patches(self.repo, patches, True))
+        self.assertFalse(apply_hud_patches(self.repo, patches, True))
+        self.assertEqual(self.renderer.read_text(), self.base)
+        self.assertTrue(apply_hud_patches(self.repo, patches, False))
+        self.assertEqual(self.renderer.read_text(), updated)
 
     def test_conflict_leaves_other_patch_unapplied(self):
         local = self.base.replace('gear_screen = False', 'gear_screen = "custom"')

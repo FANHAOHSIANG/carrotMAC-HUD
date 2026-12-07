@@ -1,0 +1,57 @@
+diff --git a/openpilot/selfdrive/carrot/cluster/cluster_display.py b/openpilot/selfdrive/carrot/cluster/cluster_display.py
+index 0147b90..b2eff70 100644
+--- a/openpilot/selfdrive/carrot/cluster/cluster_display.py
++++ b/openpilot/selfdrive/carrot/cluster/cluster_display.py
+@@ -102,7 +102,7 @@ _TEXT[CLUSTER_LANGUAGE_ZH_TW] = {'driving_report': '駕駛資訊',
+  'next': '下一個',
+  'section': '區間',
+  'average': '平均',
+- 'route': '路線',
++ 'route': 'ROUTE',
+  'connected': '已連線',
+  'waiting': '等待連線',
+  'off_route': '偏離路線',
+@@ -223,9 +223,9 @@ HUD_ZH_LABELS = {'확인 중': '檢查中',
+  'Turn right': '右轉',
+  'Continue straight': '直行',
+  'U-turn': '迴轉',
+- 'ATC': '自動轉彎',
+- 'TBT': '轉向提示',
+- 'NOO': '導航輔助',
++ 'ATC': 'ATC',
++ 'TBT': 'TBT',
++ 'NOO': 'NOO',
+  '가속': '加速',
+  '조향': '轉向',
+  '정지 예정': '即將停車',
+@@ -298,9 +298,15 @@ def localize_jetlink_display(text: str, language: str) -> str:
+   return text
+ 
+ 
++HUD_SOURCE_ABBREVIATIONS = {"vturn": "vTurn", "pre": "PRE", "gas": "GAS", "route": "ROUTE",
++                            "atc": "ATC", "atc2": "ATC2", "osm": "OSM", "noo": "NOO", "tbt": "TBT"}
++
++
+ def localize_hud_text(language: str, text: str) -> str:
+     if normalize_cluster_language(language) != CLUSTER_LANGUAGE_ZH_TW:
+         return text
++    if text.lower() in HUD_SOURCE_ABBREVIATIONS:
++        return HUD_SOURCE_ABBREVIATIONS[text.lower()]
+     for key, value in _TEXT[CLUSTER_LANGUAGE_ZH_TW].items():
+         if text in (_TEXT[CLUSTER_LANGUAGE_EN].get(key), _TEXT[CLUSTER_LANGUAGE_KO].get(key)):
+             return value
+@@ -381,11 +387,11 @@ HUD_ZH_LABELS.update({
+ 
+ 
+ ZH_TW_SLOWDOWN_LABELS = {
+-    "turn": "轉彎", "vturn": "彎道減速", "pre": "預減速", "osm": "地圖減速",
+-    "noo": "導航輔助", "atc": "自動轉彎", "atc2": "自動轉彎",
++    "tbt": "TBT", "turn": "轉彎", "vturn": "vTurn", "pre": "PRE", "osm": "OSM",
++    "noo": "NOO", "atc": "ATC", "atc2": "ATC2",
+     "cam": "測速", "section": "區間測速", "bump": "減速丘",
+     "school": "學校區域", "police": "警察", "road": "道路速限",
+-    "route": "路線", "model": "模型", "gas": "加速", "eco": "節能",
++    "route": "ROUTE", "model": "模型", "gas": "GAS", "eco": "節能",
+     "apply": "減速", "curve": "彎道", "ramp": "匝道", "limit": "速限",
+ }
+ 
