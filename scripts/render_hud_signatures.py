@@ -87,3 +87,10 @@ finally:
     renderer._turn_signal_lights=saved_lights
     style.MOTION_OPTIONS.clear();style.MOTION_OPTIONS.update(saved_motion)
     renderer.close()
+
+# The road-flow test uses the same native fixture, with explicit synthetic
+# freshness flags and pixel-equal safety regions; no image-based effects.
+if __name__ == '__main__':
+    import subprocess
+    subprocess.run([sys.executable, str(Path(__file__).with_name('render_hud_road_flow.py')),
+                    str(root), str(out)], check=True)
