@@ -1,0 +1,9 @@
+# Motion artwork (experimental)
+
+Default off. Mac appearance.json: motion_level = "low" or "medium"; optional booleans motion_accel, motion_turn, motion_hazard, motion_night (default true). Applies to AR and technology in supported normal HUD layouts. Restart helper while parked. C4 direct HUD experiment uses CARROT_HUD_MOTION=low in a local test process; no persistent vehicle setting. Both share the same pure artwork module. Demo is only a synthetic offline test function; onroad never gets full-screen effects. Deceleration is not evidence of regeneration. No road or control changes. Night attenuation is a manual conservative default, not an ambient sensor integration. Do not install on a driving vehicle until offline renderer/compatibility and stationary checks pass.
+
+Mac: Configure-HUD.command now offers the off/low/medium choice and individual toggles for AR and technology. CI captures five synthetic native-renderer motion scenarios and one off baseline. The C4 trial remains default-off and not installed on the device.
+
+Shared Web display parameters: ClusterHudMotionLevel (0 local / C4 off, 1 off, 2 low, 3 medium); ClusterHudMotionAccel, ClusterHudMotionTurn, ClusterHudMotionHazard (0 local/default, 1 off, 2 on). Existing style IDs 1–7 are unchanged; 8–11 select premium, technology, clarity and fusion. Requires corresponding C4 snapshot support; local settings remain available on older C4 hosts.
+
+The native renderer preview CI now exports a 48-frame cinematic-offline-demo.gif and six full-resolution cinematic stills (cruise, acceleration, deceleration, left, right, hazard). Strong bloom and perspective streaks exist only in scripts/cinematic_hud_demo.py, not in the installed HUD or C4 renderer. Synthetic speed and native signal phase match the captured frames. The GIF is an offline visual study, not real vehicle telemetry.

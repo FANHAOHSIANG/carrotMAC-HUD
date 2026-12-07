@@ -1,0 +1,166 @@
+"""Opt-in background streaks, sustained positive acceleration only. Display I/O only.
+No sensed geometry, vehicle writes, transport changes, textures or model inference.
+Thresholds are provisional visual settings, not vehicle/control safety thresholds.
+"""
+import math
+from hud_signature import SIGNATURES
+from hud_style import read_config
+
+# Local opt-in only. No changes to existing Web IDs or transport.
+WARP_ENABLED = read_config().get("motion_warp",False) is True
+
+ON_ACCEL = 1.8
+OFF_ACCEL = 1.2
+DWELL_S = .35
+ATTACK_S = .18
+FADE_S = .25
+MAX_GAP_S = .25
+MAX_DRAW_CALLS = 400
+THEMES = ('ar','technology','premium','bmw','hyundai','tesla','fusion')
+
+def finite(x):
+    return type(x) in (float, int) and math.isfinite(x)
+
+def allowed(s):
+    if (getattr(s,'onroad',False) is not True
+        or getattr(s,'gear_valid',False) is not True
+        or getattr(s,'road_edge_filter_active',False) is not True
+        or getattr(s,'gear_text',None) != 'D'
+        or getattr(s,'camera_view_mode',None) != 0
+        or getattr(s,'surround_view_active',True)
+        or getattr(s,'alert',None) is not None):
+        return False
+    for k in ('left_signal','right_signal','left_blindspot','right_blindspot',
+              'hard_brake_predicted','longitudinal_plan_fcw','should_stop',
+              'longitudinal_plan_should_stop','live_brake_lamps'):
+        if getattr(s,k,False): return False
+    if getattr(s,'lane_change',None) or getattr(s,'lane_change_phase','off') not in ('idle','off','inactive'):
+        return False
+    v,a=getattr(s,'speed_kph',None),getattr(s,'accel_mps2',None)
+    return finite(v) and 1<=v<=350 and finite(a) and 0<a<=8
+
+class WarpGate:
+    """A renderer-local latch. Warnings/invalid data cut immediately, never fade."""
+    def __init__(self): self.reset()
+    def reset(self):
+        self.last_t=None; self.pending=None; self.active=False; self.amount=0.
+        self.phase=0.; self.context=None; self.last_state=None; self.received=None
+    def step(self,s,now,*,enabled,context):
+        if not enabled or not finite(now) or now<0 or not allowed(s):
+            self.reset(); return 0.
+        if self.context!=context or (self.last_t is not None and
+                                     (now<self.last_t or now-self.last_t>MAX_GAP_S)):
+            self.reset()
+        self.context=context
+        dt=0. if self.last_t is None else max(0.,now-self.last_t)
+        self.last_t=now
+        # Rendering the same frozen snapshot is not fresh telemetry. The native
+        # live source produces a new immutable state; retain the ref, not id().
+        if s is not self.last_state:
+            self.last_state=s; self.received=now
+        if self.received is None or now-self.received>MAX_GAP_S:
+            self.pending=None; self.active=False; self.amount=0.; self.phase=0.
+            return 0.
+        a=s.accel_mps2
+        if self.active and a<OFF_ACCEL:
+            self.active=False; self.pending=None
+        if not self.active:
+            if a>=ON_ACCEL:
+                if self.pending is None: self.pending=now
+                if now-self.pending>=DWELL_S-1e-9:
+                    self.active=True; self.pending=None
+            else: self.pending=None
+        if self.active:
+            target=.6+.4*min(1.,max(0.,(a-ON_ACCEL)/1.7))
+            self.amount=min(target,self.amount+dt/ATTACK_S)
+        else:
+            self.amount=max(0.,self.amount-dt/FADE_S)
+        self.phase=(self.phase+dt*(.75+.15*max(0.,a-ON_ACCEL)))%1.
+        return self.amount
+
+
+def _clip(seg, planes):
+    """Clip line against ax+by+c>=0 halfplanes, including a protected center."""
+    x,y,xx,yy=seg; lo,hi=0.,1.
+    for a,b,c in planes:
+        p=a*x+b*y+c; d=a*(xx-x)+b*(yy-y)
+        if abs(d)<1e-12:
+            if p<0: return None
+        elif d>0: lo=max(lo,-p/d)
+        else: hi=min(hi,-p/d)
+        if lo>=hi: return None
+    return x+(xx-x)*lo,y+(yy-y)*lo,x+(xx-x)*hi,y+(yy-y)*hi
+
+
+def _exclude(seg,rect):
+    x0,y0,x1,y1=rect
+    inside=_clip(seg,((1,0,-x0),(-1,0,x1),(0,1,-y0),(0,-1,y1)))
+    if inside is None: return (seg,)
+    x,y,xx,yy=seg; a,b,c,d=inside
+    result=[]
+    if abs(x-a)+abs(y-b)>1e-8: result.append((x,y,a,b))
+    if abs(xx-c)+abs(yy-d)>1e-8: result.append((c,d,xx,yy))
+    return tuple(result)
+
+
+def streaks(cx,phase,amount,theme,level,night,navigation):
+    """Screen-space background decoration. No world/road points or fake objects."""
+    if theme not in THEMES or level not in ('low','medium') or not all(map(finite,(cx,phase,amount))): return ()
+    if not .24<cx<.55 or amount<=0: return ()
+    amount=min(1.,amount); rgb=SIGNATURES.get(theme,SIGNATURES['technology'])[1]
+    cap=(105 if level=='low' else 225)*(.45 if night else 1.)
+    if theme=='tesla': cap*=.65
+    right=.704 if navigation else .574
+    # Fixed current layout regions: never alter instrument, accel, TPMS or cards.
+    exclusions=((.58,.04,.68,.49),(.625,.70,.713,1.))
+    result=[]
+    for side in (-1,1):
+        planes=((1,0,-.205),(-1,0,right),(0,1,-.09),(0,-1,.94),
+                (side,0,-side*cx-.072),(side,-.27,-side*cx-.072+.27*.34))
+        for i in range(12):
+            target=(-.22 if side<0 else 1.22, -.32+i*.158)
+            for j in range(2):
+                u=(phase+i*.073+j*.5)%1.
+                start=.12+.84*u; end=min(1.2,start+.24+.25*u*amount)
+                seg=tuple(v for t in (start,end) for v in (cx+(target[0]-cx)*t,.34+(target[1]-.34)*t))
+                seg=_clip(seg,planes)
+                if seg is None: continue
+                pieces=(seg,)
+                for rect in exclusions:
+                    pieces=tuple(p for s in pieces for p in _exclude(s,rect))
+                alpha=round(cap*amount*min(1.,u*9.,(1.-u)*9.))
+                if alpha<=0: continue
+                thick=(1.4+5.5*u*amount) if i%3==0 else (.9+2.5*u*amount)
+                # No full-screen bloom. Limited halo, mid and bright core.
+                for p in pieces:
+                    for width,gain in ((thick+12.,.10),(thick+4.,.26),(thick,1.)):
+                        result.append((*p,width,rgb,round(alpha*gain)))
+    return tuple(result[:MAX_DRAW_CALLS])
+
+
+def tick_renderer(renderer,s,now):
+    from hud_style import HUD_THEME, MOTION_OPTIONS
+    gate=getattr(renderer,'_mac_warp_gate',None)
+    if gate is None: gate=renderer._mac_warp_gate=WarpGate()
+    enabled=(WARP_ENABLED and HUD_THEME in THEMES
+             and MOTION_OPTIONS.get('level') in ('low','medium')
+             and MOTION_OPTIONS.get('motion') is True
+             and renderer._mac_reference_layout(s))
+    gate.step(s,now,enabled=enabled,context=(HUD_THEME,renderer.screen_mode,
+              renderer._effective_screen_mode(s),MOTION_OPTIONS.get('level'),MOTION_OPTIONS.get('night')))
+
+
+def draw_background(rl,renderer,state):
+    from hud_style import HUD_THEME,MOTION_OPTIONS
+    gate=getattr(renderer,'_mac_warp_gate',None)
+    if not WARP_ENABLED or gate is None or gate.amount<=0: return
+    w,h=renderer.width,renderer.height
+    if min(w,h)<=0: return
+    shift=renderer._world_view_shift_x(state)
+    offset=renderer._driving_panel_offset_design_x()*w/1920. if abs(shift)>.001 else 0.
+    cx=(w*.5+offset-shift)/w
+    # Monitor shift is much larger than the compact-navigation shift.
+    navigation=abs(shift/w)<.12
+    for x,y,xx,yy,width,rgb,a in streaks(cx,gate.phase,gate.amount,HUD_THEME,
+                                       MOTION_OPTIONS['level'],MOTION_OPTIONS['night'],navigation):
+        rl.draw_line_ex(rl.Vector2(x*w,y*h),rl.Vector2(xx*w,yy*h),width*h/480.,rl.Color(*rgb,a))

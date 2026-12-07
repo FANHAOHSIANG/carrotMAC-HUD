@@ -16,6 +16,11 @@ if [[ ! -f "$state/deps-v1" ]]; then
   touch "$state/deps-v1"
 fi
 src="$PWD"
+helper="$HOME/CarrotMacHUD/carrot/.mac-hud-venv/bin/python"
+if [[ -x "$helper" ]]; then
+  "$helper" -m pip install "fonttools==4.61.1"
+  "$helper" "$src/hud_cjk_font.py" || echo "未找到合適中文字型，HUD 仍可安裝。"
+fi
 cd "$state"
 if ! echo '1d5f3cf69883e89ba6e2b3836a0b21623044e9a682f1f00dfbacac97b99baf94  cone.onnx' | shasum -a 256 -c - >/dev/null 2>&1; then
   curl -fL --retry 3 'https://raw.githubusercontent.com/FANHAOHSIANG/openpilot-carrot/e63ca079953b58bed02117914d060ac36e9a0f01/openpilot/selfdrive/carrot/web/vendor/road-detector/cone.onnx' -o cone.download
