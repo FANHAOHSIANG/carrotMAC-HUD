@@ -52,7 +52,7 @@ jobs:
           assert apply_hud_patches(carrot, patches, False)
           sys.path.insert(0, str(carrot / "openpilot/selfdrive/carrot/cluster"))
           from cluster_display import cluster_text, localize_slowdown_label, localize_hud_text
-          for raw, translated in (("vTurn","彎道減速"),("PRE","預減速"),("OSM","地圖減速"),("NOO","導航輔助")):
+          for raw, translated in (("vTurn","vTurn"),("PRE","PRE"),("OSM","OSM"),("NOO","NOO"),("gas","GAS"),("route","ROUTE"),("atc","ATC"),("atc2","ATC2"),("tbt","TBT")):
               assert localize_slowdown_label("zh-TW", raw) == translated
               assert localize_slowdown_label("en", raw) == raw
               assert localize_slowdown_label("ko", raw) == raw
