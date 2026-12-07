@@ -1,0 +1,386 @@
+diff --git a/openpilot/common/hud_locale_zh_tw.py b/openpilot/common/hud_locale_zh_tw.py
+new file mode 100644
+index 0000000..32054fb
+--- /dev/null
++++ b/openpilot/common/hud_locale_zh_tw.py
+@@ -0,0 +1,242 @@
++"""Display-only zh-TW fallback for English/known Korean alert payloads.
++
++Canonical texts and formatting fields match app_zh-CHT.po. The C4 and pinned
++Mac helper use the same table; already localized and unknown payloads pass
++through untouched. Never use this module to classify events or control actions.
++"""
++import re
++from string import Formatter
++
++
++ALERT_TRANSLATIONS = {
++  'System Unresponsive': '系統無回應',
++  'Reboot Device': '重新啟動裝置',
++  'Waiting to start': '等待開始',
++  "{seconds} second remaining. Press again to save early.": "剩餘 {seconds} 秒，再按一次可提前儲存。",
++  "{seconds} seconds remaining. Press again to save early.": "剩餘 {seconds} 秒，再按一次可提前儲存。",
++  'AEB: Risk of Collision': 'AEB：有碰撞風險',
++  'Abnormal tire stiffness': '輪胎剛性異常',
++  'Adaptive Cruise Disabled': 'ACC 已停用',
++  'Always keep hands on wheel and eyes on road': '請始終握住方向盤並注意路況',
++  'Angle offset too high (Offset: {angle_offset:.1f}°)': '方向盤角度偏移過大（偏移：{angle_offset:.1f}°）',
++  'Auto Hold Active': 'Auto Hold 作動中',
++  'BRAKE!': '請煞車！',
++  'BRAKE! Tesla CAN Red Light': '請煞車！Tesla CAN 紅燈',
++  'Be ready to take over at any time': '請隨時準備接手駕駛',
++  'Bookmark Saved': '書籤已儲存',
++  'CAN Bus Disconnected': 'CAN 匯流排中斷',
++  'CAN Bus Disconnected: Check Connections': 'CAN 匯流排中斷：請檢查連線',
++  'CAN Controller Fault': 'CAN 控制器故障',
++  'CAN Controller Fault: Check Connections': 'CAN 控制器故障：請檢查連線',
++  'CAN Error: Check Connections!!': 'CAN 錯誤：請檢查連線！',
++  'CAN Error: Enable CameraSCC': 'CAN 錯誤：請啟用 CameraSCC',
++  'Calibrating': '校正中',
++  'Calibration Incomplete': '校正尚未完成',
++  'Calibration Invalid': '校正無效',
++  'Calibration Invalid: Remount Device & Recalibrate': '校正無效：請重新安裝裝置並校正',
++  'Calibration in Progress': '正在校正',
++  'Camera Frame Rate Low': '攝影機影格率過低',
++  'Camera Frame Rate Low: Reboot Your Device': '攝影機影格率過低：請重新啟動裝置',
++  'Camera Malfunction': '攝影機故障',
++  'Camera Malfunction: Reboot Your Device': '攝影機故障：請重新啟動裝置',
++  'Cancel Pressed': '已按下取消鍵',
++  'Car Detected in Blindspot': '盲點偵測到車輛',
++  'Car Unrecognized': '無法辨識車輛',
++  'Car in Blindspot': '盲點有車輛',
++  'Changing Lanes': '正在變換車道',
++  'Check Hardware': '請檢查硬體',
++  'Check tires, pressure, or alignment (Factor: {stiffness_factor:.1f})': '請檢查輪胎、胎壓或定位（係數：{stiffness_factor:.1f}）',
++  'Communication Issue Between Processes': '程序間通訊異常',
++  'Confirm Lane Change': '請確認變換車道',
++  'Controls Mismatch': '控制狀態不一致',
++  'Cruise Fault: Restart the Car': '巡航系統故障：請重新啟動車輛',
++  'Cruise Fault: Restart the car to engage': '巡航系統故障：請重新啟動車輛後再啟用',
++  'Cruise Is Off': '巡航已關閉',
++  'DISENGAGE IMMEDIATELY': '請立即解除輔助駕駛',
++  'Dashcam Mode': '行車記錄器模式',
++  'Dashcam mode': '行車記錄器模式',
++  'Dashcam mode for unsupported car': '不支援此車型：行車記錄器模式',
++  'Dashcam mode: reboot in {seconds}s': '{seconds} 秒後重新啟動至行車記錄器模式',
++  'Device Fell Off Mount': '裝置脫離固定座',
++  'Device Remount Detected: Recalibrating': '偵測到裝置重新安裝：重新校正中',
++  "Disable your car's stock LKAS to engage": '請關閉原車 LKAS 後再啟用',
++  'Distraction Level Too High': '駕駛分心程度過高',
++  'Donate logs to Twilsonco to get it added!': '請提供紀錄給 Twilsonco，以協助新增支援！',
++  'Door Open': '車門未關',
++  'Drive Above {speed}': '請以高於 {speed} 的速度行駛',
++  'Drive above {speed} to engage': '車速須高於 {speed} 才能啟用',
++  'Drive to Calibrate': '請行駛以完成校正',
++  'Driver Distracted': '駕駛注意力不集中',
++  'Driver Unresponsive': '駕駛無回應',
++  'Driving Model Lagging': '行車模型延遲',
++  'Driving Personality: {personality}': '駕駛風格：{personality}',
++  'Electronic Stability Control Active': 'ESC 電子車身穩定系統作動中',
++  'Electronic Stability Control Disabled': 'ESC 電子車身穩定系統已停用',
++  'Emergency Braking: Risk of Collision': '緊急煞車：有碰撞風險',
++  'Enable Adaptive Cruise to Engage': '請開啟 ACC 後再啟用',
++  'Enable Main Switch to Engage': '請開啟巡航主開關後再啟用',
++  "Enable your car's LKAS to engage": '請開啟原車 LKAS 後再啟用',
++  'Ensure road ahead is clear': '請確認前方道路無障礙',
++  'Excessive Actuation': '過度作動',
++  'Fan Malfunction': '風扇故障',
++  'Front Safety System Fault': '前方安全系統故障',
++  'Front Safety System Fault: Check Vehicle': '前方安全系統故障：請檢查車輛',
++  'Gas: {gas}%, Steer: {steer}%': 'GAS：{gas}%，轉向：{steer}%',
++  'Gear not D': '未在 D 檔',
++  'Harness Relay Malfunction': '線束繼電器故障',
++  'High CPU Usage': 'CPU 使用率過高',
++  'Impact suspected': '偵測到疑似撞擊',
++  'Invalid LKAS setting': 'LKAS 設定無效',
++  'Joystick Mode': '搖桿模式',
++  'LKAS Fault: Restart the Car': 'LKAS 故障：請重新啟動車輛',
++  'LKAS Fault: Restart the car to engage': 'LKAS 故障：請重新啟動車輛後再啟用',
++  'Lane Departure Detected': '偵測到車道偏移',
++  'Lateral Maneuver Mode': '橫向操作模式',
++  'Likely Hardware Issue': '可能是硬體問題',
++  'Longitudinal Maneuver Mode': '縱向操作模式',
++  'Low Battery': '電量不足',
++  'Low Communication Rate Between Processes': '程序間通訊頻率過低',
++  'Low Memory': '記憶體不足',
++  'Low Memory: Reboot Your Device': '記憶體不足：請重新啟動裝置',
++  'Model uncertain at this speed': '模型在此車速下的判斷不確定',
++  'NNFF Torque Controller loaded': 'NNFF 扭矩控制器已載入',
++  'NNFF Torque Controller not available': 'NNFF 扭矩控制器無法使用',
++  'Out of Storage': '儲存空間不足',
++  'Park safely before rebooting your device': '請安全停車後再重新啟動裝置',
++  'Parking Brake Engaged': '駐車煞車已啟用',
++  'Pay Attention': '請注意路況',
++  'Pedal Pressed': '踏板已踩下',
++  'Posenet Speed Invalid': 'Posenet 速度無效',
++  'Possible Hardware Issue': '可能有硬體問題',
++  'Press Resume': '請按 RES',
++  'Press Resume to Exit Brake Hold': '請按 RES 解除煞車保持',
++  'Press Resume to Exit Standstill': '請按 RES 解除停止狀態',
++  'Press Set to Engage': '請按 SET 啟用',
++  'Process Not Running': '程序未執行',
++  'Radar Error: Restart the Car': '雷達錯誤：請重新啟動車輛',
++  'Radar Temporarily Unavailable': '雷達暫時無法使用',
++  'Reboot to Apply Update': '重新啟動以套用更新',
++  'Reboot your Device': '請重新啟動裝置',
++  'Rebooting into Dashcam Mode': '正在重新啟動至行車記錄器模式',
++  'Recalibrating': '重新校正中',
++  'Recording Audio Feedback': '正在錄製語音回饋',
++  'Release Brake to Engage': '請放開煞車後再啟用',
++  'Remount Detected: Recalibrating': '偵測到重新安裝：重新校正中',
++  'Remount Device (Pitch: {pitch:.1f}°, Yaw: {yaw:.1f}°)': '請重新安裝裝置（俯仰：{pitch:.1f}°，偏航：{yaw:.1f}°）',
++  'Resume Driving Manually': '請恢復手動駕駛',
++  'Reverse': '倒車',
++  'Reverse\nGear': '倒車\n檔',
++  'Reverse Gear': '倒車檔',
++  'Risk of Collision': '有碰撞風險',
++  'SCC detected on camera bus': '在攝影機匯流排偵測到 SCC',
++  'Seatbelt Unlatched': '安全帶未繫妥',
++  'Security Key Not Available': '安全金鑰無法取得',
++  'Selfdrive Process Lagging: Reboot Your Device': 'Selfdrive 程序延遲：請重新啟動裝置',
++  'Sensor Data Invalid': '感測器資料無效',
++  'Slow down to engage': '請減速後再啟用',
++  'SoftHold': '柔性停止保持',
++  'Speed Error: {error:.1f} m/s': '速度誤差：{error:.1f} m/s',
++  'Speed Too High': '車速過高',
++  'Speed too low': '車速過低',
++  'Steer Assist Unavailable Below {speed}': '車速低於 {speed} 時無法使用轉向輔助',
++  'Steer Left': '向左轉動方向盤',
++  'Steer Left to Start Lane Change Once Safe': '確認安全後向左轉動方向盤以開始變換車道',
++  'Steer Right': '向右轉動方向盤',
++  'Steer Right to Start Lane Change Once Safe': '確認安全後向右轉動方向盤以開始變換車道',
++  'Steer ratio mismatch': '轉向比不符',
++  'Steering Assist Temporarily Unavailable': '轉向輔助暫時無法使用',
++  'Steering Pressed': '方向盤受到操作',
++  'Steering Temporarily Unavailable': '轉向暫時無法使用',
++  'Steering misalignment detected': '偵測到轉向偏移',
++  'Steering rack geometry may be off (Ratio: {steer_ratio:.1f})': '轉向機幾何可能不準確（轉向比：{steer_ratio:.1f}）',
++  'Stock AEB: Risk of Collision': '原廠 AEB：有碰撞風險',
++  'Stock LKAS: Lane Departure Detected': '原廠 LKAS：偵測到車道偏移',
++  'Stopping Distance May Be Insufficient': '停車距離可能不足',
++  'Switch to Traffic-Aware Cruise Control to engage': '請切換至交通感知巡航控制後再啟用',
++  'System Initializing': '系統初始化中',
++  'System Lagging': '系統延遲',
++  'System Overheated': '系統過熱',
++  'TAKE CONTROL': '請接手駕駛',
++  'TAKE CONTROL IMMEDIATELY': '請立刻接手控制',
++  'Take Control': '請接手駕駛',
++  'Tesla CAN Traffic Signal Lost or Inconsistent': 'Tesla CAN 交通號誌遺失或不一致',
++  'Toggle stock LKAS on or off to engage': '請切換原車 LKAS 開關後再啟用',
++  'Touch Steering Wheel': '請握住方向盤',
++  'Touch Steering Wheel: No Face Detected': '請握住方向盤：未偵測到臉部',
++  'Touch anywhere to cancel': '輕觸任意位置取消',
++  'Turn Exceeds Steering Limit': '轉彎超出轉向能力',
++  'Turning Left': '正在左轉',
++  'Turning Right': '正在右轉',
++  'USB Error: Reboot Your Device': 'USB 錯誤：請重新啟動裝置',
++  'Unknown Vehicle Variant': '未知的車型版本',
++  'Vehicle Sensors Calibrating': '車輛感測器校正中',
++  'Vehicle Sensors Invalid': '車輛感測器資料無效',
++  'Vehicle Steering Time Limit': '已達車輛轉向時間限制',
++  'WARNING: This branch is not tested': '警告：此分支未經測試',
++  'locationd Permanent Error': 'locationd 持續性錯誤',
++  'locationd Temporary Error': 'locationd 暫時性錯誤',
++  'openpilot Canceled': 'openpilot 已取消',
++  'openpilot Unavailable': 'openpilot 無法使用',
++  'openpilot disabled': 'openpilot 已停用',
++  'openpilot will disengage': 'openpilot 即將解除輔助駕駛',
++  'paramsd Permanent Error': 'paramsd 持續性錯誤',
++  'paramsd Temporary Error': 'paramsd 暫時性錯誤',
++  'take control': '請接手駕駛',
++  'turn exceeds limit': '轉彎超出轉向能力',
++  '{calibration_state}: {percent:.0f}%': '{calibration_state}：{percent:.0f}%',
++  '{percent:.1f}% frames dropped': '影格遺失率 {percent:.1f}%',
++  '{percent}% full': '已使用 {percent}%',
++  '{percent}% used': '已使用 {percent}%',
++  '{temperature:.0f} °C': '{temperature:.0f} °C',
++  '신호가바뀌었어요.': '交通號誌已變換。',
++  '전방 물체 주의': '注意前方物體',
++  '전방을 확인하고 감속을 준비하세요': '請確認前方並準備減速',
++}
++
++# Match only the documented formats from the alert producer. Do not rewrite
++# arbitrary road names, exception strings, event IDs or raw protocol fields.
++_NUMBER = r"[-+]?\d+(?:\.\d+)?"
++_FIELD_PATTERNS = {
++  'speed': _NUMBER + r"\s*(?:km/h|mph)",
++  'calibration_state': r"(?:Calibrating|Recalibrating)",
++  'personality': r"(?:Aggressive|Standard|Relaxed|MoreRelaxed|Morerelaxed|More Relaxed)",
++  **{name: _NUMBER for name in ('angle_offset', 'percent', 'error', 'stiffness_factor',
++                               'gas', 'steer', 'pitch', 'yaw', 'steer_ratio', 'temperature', 'seconds')},
++}
++_PERSONALITIES = {'Aggressive': '積極', 'Standard': '標準', 'Relaxed': '從容',
++                  'MoreRelaxed': '更舒緩', 'Morerelaxed': '更舒緩', 'More Relaxed': '更舒緩'}
++
++
++def _patterns():
++  for source, target in ALERT_TRANSLATIONS.items():
++    if '{' not in source:
++      continue
++    parts = list(Formatter().parse(source))
++    if any(field is not None and field not in _FIELD_PATTERNS for _, field, _, _ in parts):
++      continue
++    pattern = ''.join(re.escape(literal) + (f'(?P<{field}>{_FIELD_PATTERNS[field]})' if field is not None else '')
++                      for literal, field, _, _ in parts)
++    yield re.compile(pattern), tuple(Formatter().parse(target))
++
++
++_FORMATTED_ALERTS = tuple(_patterns())
++
++
++def localize_alert_zh_tw(text: str) -> str:
++  """Translate known alert texts exactly, including bounded numeric formats."""
++  if text in ALERT_TRANSLATIONS:
++    return ALERT_TRANSLATIONS[text]
++  prefix = "駕駛風格："
++  if text.startswith(prefix) and text[len(prefix):] in _PERSONALITIES:
++    return prefix + _PERSONALITIES[text[len(prefix):]]
++  for pattern, parts in _FORMATTED_ALERTS:
++    match = pattern.fullmatch(text)
++    if match:
++      values = match.groupdict()
++      if 'calibration_state' in values:
++        values['calibration_state'] = ALERT_TRANSLATIONS[values['calibration_state']]
++      if 'personality' in values:
++        values['personality'] = _PERSONALITIES[values['personality']]
++      return ''.join(literal + (values[field] if field is not None else '')
++                     for literal, field, _, _ in parts)
++  return text
+diff --git a/openpilot/selfdrive/carrot/cluster/cluster_display.py b/openpilot/selfdrive/carrot/cluster/cluster_display.py
+index b2eff70..6ad8d35 100644
+--- a/openpilot/selfdrive/carrot/cluster/cluster_display.py
++++ b/openpilot/selfdrive/carrot/cluster/cluster_display.py
+@@ -3,6 +3,8 @@ from __future__ import annotations
+ import math
+ import re
+ 
++from openpilot.common.hud_locale_zh_tw import ALERT_TRANSLATIONS
++
+ 
+ CLUSTER_LANGUAGE_EN = "en"
+ CLUSTER_LANGUAGE_KO = "ko"
+@@ -401,6 +403,62 @@ def localize_slowdown_label(language: str, text: str) -> str:
+     return text
+ 
+ 
++HUD_ZH_LABELS.update({
++    'NAV MAP: waiting for route / GPS / tiles': '等待路線／GPS／地圖資料',
++    'WAITING FOR MAP OR ROUTE': '等待地圖或路線',
++    'no plot data': '尚無圖表資料',
++    'no data': '尚無資料',
++    'CPU CORE %': 'CPU 核心使用率',
++    'unavailable': '無法取得',
++    'CURRENT CODE CUT-IN': '目前切入車輛判定',
++    'NEW CUTIN: waiting': '切入判定：等待中',
++    'accel': '加減速',
++    'steer': '轉向',
++    '3D GUIDE': '3D 導引',
++    'NAVI receiver': '導航接收器',
++    'waiting for data': '等待資料',
++    'no navi event': '尚無導航事件',
++    'Waiting for POST /api/navi/{appVersion}': '等待 POST /api/navi/{appVersion}',
++    'NAVI rgdata': '導航資訊',
++    'NAVI route': '導航路線',
++    'Traffic light': '交通號誌',
++    'Traffic light detail': '交通號誌詳情',
++    'Complex crossroad': '複雜路口',
++})
++
++
++# Navigation diagnostics carry structured-looking display lines; translate only
++# the known label, not the road name, coordinates, protocol field or payload.
++_NAVI_DEBUG_LABELS_ZH_TW = {
++    "Route points": "路線點數", "Road": "道路", "Speed": "車速", "TBT": "TBT",
++    "SDI": "SDI", "SDI+": "SDI+", "Lane": "車道", "First": "起點",
++    "Last": "終點", "Distance": "距離", "Red": "紅燈", "Green": "綠燈",
++    "Left": "左轉", "Straight": "直行", "Right": "右轉", "Show": "顯示",
++    "Image": "影像", "Progress": "進度", "URL": "URL", "Keys": "欄位",
++}
++_NAVI_DEBUG_SEVERITY_ZH_TW = {"stop": "紅燈", "go": "綠燈", "warning": "警告", "caution": "注意"}
++
++
++def localize_navi_debug_line(language: str, text: str) -> str:
++    if normalize_cluster_language(language) != CLUSTER_LANGUAGE_ZH_TW:
++        return text
++    label, sep, value = text.partition(": ")
++    if sep and label in _NAVI_DEBUG_LABELS_ZH_TW:
++        return _NAVI_DEBUG_LABELS_ZH_TW[label] + "：" + value
++    return localize_hud_text(language, text)
++
++
++def localize_navi_debug_severity(language: str, severity: str) -> str:
++    if normalize_cluster_language(language) == CLUSTER_LANGUAGE_ZH_TW:
++        return _NAVI_DEBUG_SEVERITY_ZH_TW.get(severity, severity.upper())
++    return severity.upper()
++
++
++NAVI_DEBUG_ZH_TW_GLYPHS = frozenset(ord(c) for text in (
++    *_NAVI_DEBUG_LABELS_ZH_TW.values(), *_NAVI_DEBUG_SEVERITY_ZH_TW.values(), "：",
++) for c in text)
++
++
+ def traditional_chinese_hud_codepoints() -> set[int]:
+-    labels = (*_TEXT[CLUSTER_LANGUAGE_ZH_TW].values(), *HUD_ZH_LABELS.values(), *_JETLINK_ZH_TW.values(), *ZH_TW_SLOWDOWN_LABELS.values(), "：")
+-    return {ord(char) for label in labels for char in label if ord(char) >= 0x0250}
++    labels = (*_TEXT[CLUSTER_LANGUAGE_ZH_TW].values(), *HUD_ZH_LABELS.values(), *_JETLINK_ZH_TW.values(), *ZH_TW_SLOWDOWN_LABELS.values(), *ALERT_TRANSLATIONS.values(), "：")
++    return {ord(char) for label in labels for char in label if ord(char) >= 0x0250} | {c for c in NAVI_DEBUG_ZH_TW_GLYPHS if c >= 0x0250}
+diff --git a/openpilot/selfdrive/carrot/cluster/cluster_renderer.py b/openpilot/selfdrive/carrot/cluster/cluster_renderer.py
+index 9180aa3..d9c18b2 100644
+--- a/openpilot/selfdrive/carrot/cluster/cluster_renderer.py
++++ b/openpilot/selfdrive/carrot/cluster/cluster_renderer.py
+@@ -22,11 +22,15 @@ from openpilot.selfdrive.carrot.deceleration_source import navigation_status_pre
+ 
+ from cluster_gles_dmabuf import DirectNv12DmabufError, create_tici_nv12_dmabuf_pool
+ from cluster_gles_readback import DirectNv12ReadbackError, create_tici_direct_readback
++from openpilot.common.hud_locale_zh_tw import localize_alert_zh_tw
++
+ from cluster_display import (
+     CLUSTER_LANGUAGE_KO,
+     CLUSTER_LANGUAGE_ZH_TW,
+     cluster_text,
+     localize_hud_text,
++    localize_navi_debug_line,
++    localize_navi_debug_severity,
+     localize_slowdown_label,
+     traditional_chinese_hud_codepoints,
+     display_speed,
+@@ -4010,7 +4014,10 @@ class ClusterUiRenderer:
+         keys = CLUSTER_SYNTHETIC_ALERT_TEXT_KEYS.get(alert.alert_type)
+         if keys is not None:
+             return self._text(keys[0]), self._text(keys[1])
+-        return " ".join(alert.text1.split()), " ".join(alert.text2.split())
++        title, detail = alert.text1, alert.text2
++        if self.language == CLUSTER_LANGUAGE_ZH_TW:
++            title, detail = localize_alert_zh_tw(title), localize_alert_zh_tw(detail)
++        return " ".join(title.split()), " ".join(detail.split())
+ 
+     def _fit_alert_text(
+         self,
+@@ -4378,7 +4385,9 @@ class ClusterUiRenderer:
+         title = self._ellipsize_text(title, title_size, title_max_w)
+         self._draw_text(title, panel_x + pad, title_y, title_size, theme.text)
+         self._draw_text(
+-            f"min {self._debug_plot_min:.2f}  max {self._debug_plot_max:.2f}",
++            (f"最小 {self._debug_plot_min:.2f}  最大 {self._debug_plot_max:.2f}"
++             if self.language == CLUSTER_LANGUAGE_ZH_TW
++             else f"min {self._debug_plot_min:.2f}  max {self._debug_plot_max:.2f}"),
+             panel_x + panel_w - pad,
+             title_y,
+             13 if compact else 17,
+@@ -5777,14 +5786,14 @@ class ClusterUiRenderer:
+             badge_x = panel_x + panel_w - badge_w - 24.0
+             badge_y = panel_y + 23.0
+             self._rounded_rect(badge_x, badge_y, badge_w, badge_h, 10, title_color, None, 0.0)
+-            self._draw_text(severity.upper(), badge_x + badge_w * 0.5, badge_y + 6.0, 15, WHITE, anchor="center")
++            self._draw_text(localize_navi_debug_severity(self.language, severity), badge_x + badge_w * 0.5, badge_y + 6.0, 15, WHITE, anchor="center")
+ 
+         y = panel_y + 82.0
+         line_size = 19
+         max_w = panel_w - 48.0
+         lines = info.lines or ("no navi event",)
+         for index, line in enumerate(lines[:4]):
+-            text = self._ellipsize_text(str(line), line_size, max_w)
++            text = self._ellipsize_text(localize_navi_debug_line(self.language, str(line)), line_size, max_w)
+             color = theme.text if index < 4 else theme.muted
+             self._draw_text(text, panel_x + 24, y, line_size, color)
+             y += 31.0
