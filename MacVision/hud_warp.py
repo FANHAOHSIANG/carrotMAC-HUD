@@ -103,38 +103,61 @@ def _exclude(seg,rect):
     return tuple(result)
 
 
+def particle_segment(cx, side, lane, u, amount, navigation):
+    """One persistent ray, projected from decreasing depth. No vertical drift.
+
+    Dimensionless depth is decorative, never a measured distance. The bright
+    head is nearer than its tail. Perspective alone makes near streaks longer
+    and faster. Both ends leave the viewport before the particle respawns.
+    """
+    edge = .195 if side < 0 else (.714 if navigation else .584)
+    target_y = (-.16, .02, .19, .37, .56, .76, .99, 1.23)[lane]
+    z = 4.0 - 3.8*u
+    head = 1. / z
+    tail = 1. / (z + .42 + .36*amount)
+    dx,dy = edge-cx,target_y-.34
+    return (cx+dx*tail,.34+dy*tail,cx+dx*head,.34+dy*head),head
+
+
 def streaks(cx,phase,amount,theme,level,night,navigation):
-    """Screen-space background decoration. No world/road points or fake objects."""
+    """Continuous rearward background flow; native information stays protected."""
     if theme not in THEMES or level not in ('low','medium') or not all(map(finite,(cx,phase,amount))): return ()
     if not .24<cx<.55 or amount<=0: return ()
     amount=min(1.,amount); rgb=SIGNATURES.get(theme,SIGNATURES['technology'])[1]
     cap=(105 if level=='low' else 225)*(.45 if night else 1.)
     if theme=='tesla': cap*=.65
     right=.704 if navigation else .574
-    # Fixed current layout regions: never alter instrument, accel, TPMS or cards.
+    # Same protected layout as the baseline. Direction is fixed per ray:
+    # no sine in Y, no row hopping, and no opacity pulse at a fixed position.
     exclusions=((.58,.04,.68,.49),(.625,.70,.713,1.))
     result=[]
     for side in (-1,1):
         planes=((1,0,-.205),(-1,0,right),(0,1,-.09),(0,-1,.94),
                 (side,0,-side*cx-.072),(side,-.27,-side*cx-.072+.27*.34))
-        for i in range(12):
-            target=(-.22 if side<0 else 1.22, -.32+i*.158)
+        for i in range(8):
             for j in range(2):
-                u=(phase+i*.073+j*.5)%1.
-                start=.12+.84*u; end=min(1.2,start+.24+.25*u*amount)
-                seg=tuple(v for t in (start,end) for v in (cx+(target[0]-cx)*t,.34+(target[1]-.34)*t))
-                seg=_clip(seg,planes)
-                if seg is None: continue
-                pieces=(seg,)
-                for rect in exclusions:
-                    pieces=tuple(p for s in pieces for p in _exclude(s,rect))
-                alpha=round(cap*amount*min(1.,u*9.,(1.-u)*9.))
-                if alpha<=0: continue
-                thick=(1.4+5.5*u*amount) if i%3==0 else (.9+2.5*u*amount)
-                # No full-screen bloom. Limited halo, mid and bright core.
-                for p in pieces:
-                    for width,gain in ((thick+12.,.10),(thick+4.,.26),(thick,1.)):
-                        result.append((*p,width,rgb,round(alpha*gain)))
+                # Staggered births avoid a global flash or a vertical wave.
+                u=(phase+i*.38196601125+j*.5+(0.173 if side>0 else 0.))%1.
+                raw,near=particle_segment(cx,side,i,u,amount,navigation)
+                x,y,xx,yy=raw
+                brightness=min(1.,max(0.,(near-.16)/.70))
+                alpha=cap*amount*brightness
+                if alpha<1.: continue
+                thick=.9+4.5*min(1.,near)*amount
+                if theme=='tesla': thick*=.72
+                # Tapered tail and bright moving head, with bounded local halo.
+                for lo,hi,gain,scale in ((0.,.55,.42,.60),(.55,1.,1.,1.)):
+                    seg=_clip((x+(xx-x)*lo,y+(yy-y)*lo,
+                               x+(xx-x)*hi,y+(yy-y)*hi),planes)
+                    if seg is None: continue
+                    pieces=(seg,)
+                    for rect in exclusions:
+                        pieces=tuple(p for s in pieces for p in _exclude(s,rect))
+                    for piece in pieces:
+                        for width,glow in ((thick*scale+10.,.10),(thick*scale+3.,.26),(thick*scale,1.)):
+                            a=round(alpha*gain*glow)
+                            if a: result.append((*piece,width,rgb,a))
+    # Fixed upper bound retained; tests ensure normal layouts do not hit it.
     return tuple(result[:MAX_DRAW_CALLS])
 
 
