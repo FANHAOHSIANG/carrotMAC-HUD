@@ -10,6 +10,11 @@ import statistics
 import struct
 import time
 import unittest
+import sys
+
+# Keep legacy counters, add one-to-one admission without changing the live HUD.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from DualCamera.snapshot import SnapshotObserver
 
 LIMIT = 96 * 1024 + 8
 CACHE = Path.home() / "Library/Caches/io.zoompilot.jetlink/carrot-hud/snapshot.packet"
@@ -80,9 +85,13 @@ class Audit:
         self.last_pair = None
         self.skews = []
         self.timing = []
+        self.unique = SnapshotObserver("stationary-audit-session")
+        self.unique_skews = []
 
     def observe(self, raw, now):
         started = time.monotonic()
+        admission = self.unique.observe(raw, now)
+        self.unique_skews.extend(p.skew_ns / 1e6 for p in admission.pairs)
         status, reasons, received, pair = inspect(raw, now)
         self.timing.append((time.monotonic() - started) * 1000)
         self.counts["polls"] += 1
@@ -113,6 +122,10 @@ class Audit:
                 "counts": dict(self.counts), "camera_poll_counts": dict(self.cameras),
                 "changed_match_events_per_second": matched / duration if duration > 0 else None,
                 "changed_pair_skew_ms": summary(self.skews),
+                "unique_timing_pair_counts": dict(self.unique.pairer.counts),
+                "unique_timing_pair_skew_ms": summary(self.unique_skews),
+                "unique_timing_pair_rate_hz": len(self.unique_skews)/duration if duration>0 else None,
+                "unique_pair_policy_ms": self.unique.pairer.skew_ns/1e6,
                 "parse_and_validation_ms": summary(self.timing),
                 "limitations": ["polling samples, not source frame loss",
                                 "changed pair events may reuse one frame or revisit a prior pair",

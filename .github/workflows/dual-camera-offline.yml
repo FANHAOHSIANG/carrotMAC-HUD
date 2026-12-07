@@ -1,0 +1,35 @@
+name: Dual camera timing offline
+on:
+  push:
+    branches: [test/tony-external-hud-20261130]
+    paths: ['DualCamera/**', 'TonySceneLab/pair_audit.py', '.github/workflows/dual-camera-offline.yml']
+  pull_request:
+    branches: [main]
+    paths: ['DualCamera/**', 'TonySceneLab/pair_audit.py', '.github/workflows/dual-camera-offline.yml']
+permissions:
+  contents: read
+jobs:
+  timing:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: One-to-one gates, fault injection, bounded decoder and legacy metrics
+        run: |
+          python -m unittest discover -s DualCamera/tests -v
+          python TonySceneLab/pair_audit.py --self-test
+      - name: Verify decoder against pinned historical schema and pycapnp
+        run: |
+          python -m pip install pycapnp==2.1.0
+          python -m DualCamera.fetch_schema --out "$RUNNER_TEMP/schema"
+          python -m DualCamera.verify_schema --schema "$RUNNER_TEMP/schema" --out schema-parity.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dual-camera-synthetic-schema-verification
+          path: schema-parity.json
+          if-no-files-found: error
