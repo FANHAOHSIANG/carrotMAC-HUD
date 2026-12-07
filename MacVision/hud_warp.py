@@ -6,8 +6,9 @@ import math
 from hud_signature import SIGNATURES
 from hud_style import read_config
 
-# Local opt-in only. No changes to existing Web IDs or transport.
-WARP_ENABLED = read_config().get("motion_warp",False) is True
+# Local opt-in unless a fresh display-only Web setting explicitly overrides it.
+LOCAL_WARP_ENABLED = read_config().get("motion_warp",False) is True
+WARP_ENABLED = LOCAL_WARP_ENABLED
 
 ON_ACCEL = 1.8
 OFF_ACCEL = 1.2
@@ -139,6 +140,8 @@ def streaks(cx,phase,amount,theme,level,night,navigation):
 
 
 def tick_renderer(renderer,s,now):
+    from hud_style import refresh_remote
+    refresh_remote(now)
     from hud_style import HUD_THEME, MOTION_OPTIONS
     gate=getattr(renderer,'_mac_warp_gate',None)
     if gate is None: gate=renderer._mac_warp_gate=WarpGate()
