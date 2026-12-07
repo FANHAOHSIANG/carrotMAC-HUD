@@ -1,0 +1,67 @@
+diff --git a/tools/jetlink/hud.py b/tools/jetlink/hud.py
+index ad24a1e..341e7c0 100644
+--- a/tools/jetlink/hud.py
++++ b/tools/jetlink/hud.py
+@@ -36,10 +36,20 @@ class DisplayParams:
+     self.next_read = 0.
+     self.values = {}
+ 
++  def _mac_choice(self, key, choices, default):
++    encoded = self.values.get(key)
++    if not isinstance(encoded, str) or len(encoded) > 16:
++      return default
++    try:
++      value = base64.b64decode(encoded, validate=True)
++    except (ValueError, TypeError):
++      return default
++    return value if value in choices else default
++
+   def get(self, key, *args, **kwargs):
+-    # This adapter exists only inside the Jetson renderer. The saved switch
+-    # controls the vehicle's USB panel, not a panel attached to this host.
+-    if key == 'ClusterHud':
++    # Jetson's existing policy is unchanged. Mac has a distinct display-only
++    # switch, independent of the vehicle USB panel and JetLink inference.
++    if key == 'ClusterHud' and not MAC:
+       return b'1'
+     now = time.monotonic()
+     if now >= self.next_read:
+@@ -47,9 +57,18 @@ class DisplayParams:
+       # Missing telemetry is not an ignition-off command. Keep the last
+       # settings until a fresh C4 snapshot explicitly changes them; SubMaster
+       # still invalidates all vehicle data immediately on snapshot loss.
+-      if record is not None:
++      if record is not None and isinstance(record[1].get('params'), dict):
+         self.values = record[1]['params']
+       self.next_read = now + .1
++    if MAC and key == 'ClusterHud':
++      # Missing/newer invalid values preserve the old auto-on policy.
++      # Stale snapshots do not undo the last fresh explicit choice.
++      return self._mac_choice('ClusterMacHudEnabled', (b'0', b'1'), b'1')
++    if MAC and key == 'LanguageSetting':
++      choice = self._mac_choice('ClusterMacHudLanguage', (b'1', b'2', b'3'), b'0')
++      override = {b'1': b'zh-CHT', b'2': b'en', b'3': b'ko'}.get(choice)
++      if override is not None:
++        return override
+     value = self.values.get(key)
+     return base64.b64decode(value) if value is not None else None
+ 
+@@ -227,6 +246,8 @@ def main():
+   if '--help' not in sys.argv:
+     scan = cluster.find_supported_usb_product
+     wait_for_usb_display(scan, cluster.product_id_for_hud_mode(1))
++    if MAC and settings.get_int('ClusterHud') != 1:
++      return
+     # The common PC renderer falls back to an invisible window if the USB
+     # panel is absent. A headless Jetson must wait/retry, including the race
+     # where it disappears between the preflight scan and opening the device.
+@@ -265,7 +286,8 @@ def main():
+         # Only this helper owns TURZX. JetLink alone owns the C4 USB transport.
+         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+         try:
+-          cluster.main()
++          if settings.get_int('ClusterHud') == 1:
++            cluster.main()
+         finally:
+           STATUS.unlink(missing_ok=True)
+     else:

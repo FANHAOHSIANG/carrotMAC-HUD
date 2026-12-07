@@ -8,6 +8,9 @@ on:
       - 'MacVision/**'
       - 'overlays/**'
       - 'scripts/update_hud_locale.py'
+      - 'scripts/check_hud_web_controls.py'
+      - 'scripts/check_hud_web_accel.py'
+      - 'scripts/fixtures/hud-web-synthetic-snapshot.json'
       - 'scripts/render_hud*.py'
       - 'scripts/verify_hud_accel_settings.py'
       - 'Configure-HUD-Acceleration.command'
@@ -57,9 +60,10 @@ jobs:
           sys.path.insert(0, "scripts")
           from update_hud_locale import apply_hud_patches
           p=Path.cwd()/"overlays/protocol3"
-          patches=tuple(p/name for name in ("carrot-hud-zh-tw.patch","carrot-hud-gear.patch","carrot-hud-nav-clock.patch","carrot-hud-amap-exit.patch","carrot-hud-nav-alerts.patch","carrot-hud-alert-placement.patch","carrot-hud-readable-nav.patch","carrot-hud-nav-text-route.patch","carrot-hud-mode7-map.patch","carrot-hud-alert-positions.patch","carrot-hud-cluster-speed-limit.patch"))
+          patches=tuple(p/name for name in ("carrot-hud-zh-tw.patch","carrot-hud-gear.patch","carrot-hud-nav-clock.patch","carrot-hud-amap-exit.patch","carrot-hud-nav-alerts.patch","carrot-hud-alert-placement.patch","carrot-hud-readable-nav.patch","carrot-hud-nav-text-route.patch","carrot-hud-mode7-map.patch","carrot-hud-alert-positions.patch","carrot-hud-cluster-speed-limit.patch","carrot-hud-web-controls.patch"))
           apply_hud_patches(Path("/tmp/carrot"), patches, False)
           PY
+          python scripts/check_hud_web_controls.py /tmp/carrot
           python scripts/check_amap_exit_display.py /tmp/carrot
           dest=/tmp/carrot/openpilot/selfdrive/carrot/cluster
           cp -r "$dest" /tmp/cluster-before
@@ -89,6 +93,7 @@ jobs:
             timeout 300s xvfb-run -a -s '-screen 0 1920x462x24' python -u scripts/render_hud_warp.py /tmp/carrot hud-preview
             timeout 300s xvfb-run -a -s '-screen 0 1920x462x24' python -u scripts/render_hud_warp_modes.py /tmp/carrot hud-preview
             timeout 180s xvfb-run -a -s '-screen 0 1920x462x24' python -u scripts/verify_hud_accel_settings.py /tmp/carrot hud-preview
+            timeout 180s xvfb-run -a -s '-screen 0 1920x462x24' python -u scripts/check_hud_web_accel.py /tmp/carrot hud-preview
             git fetch --depth 1 origin 0a16623d8c0a0c7e840e5e69f70e820dea261c78
             git show 0a16623d8c0a0c7e840e5e69f70e820dea261c78:MacVision/hud_warp.py > /tmp/prior-hud-warp.py
             timeout 240s xvfb-run -a -s '-screen 0 1920x462x24' python -u scripts/compare_hud_warp_sweep.py /tmp/carrot hud-preview /tmp/prior-hud-warp.py

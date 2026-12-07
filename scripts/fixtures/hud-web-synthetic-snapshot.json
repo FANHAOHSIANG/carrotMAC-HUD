@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "sent": 10.0,
+  "events": {},
+  "params": {
+    "ClusterMacHudStyle": "OQ==",
+    "ClusterMacHudPanel": "Mg==",
+    "ClusterMacHudEnabled": "MQ==",
+    "ClusterMacHudWarp": "Mg==",
+    "ClusterMacHudWarpStyle": "Mg==",
+    "ClusterMacHudWarpThresholdSource": "MQ==",
+    "ClusterMacHudWarpOnAccel": "MTg=",
+    "ClusterMacHudWarpOffAccel": "MTI=",
+    "ClusterMacHudWarpDwellMs": "MzUw",
+    "ClusterHudMotionLevel": "Mw==",
+    "ClusterHudMotionAccel": "Mg=="
+  },
+  "vehicle_network_address": "",
+  "external_compute_label": "",
+  "received": {},
+  "mono": {},
+  "valid": {
+    "carState": false
+  },
+  "alive": {
+    "carState": false
+  },
+  "cameras": {},
+  "signal_display": {},
+  "indicator_display": {}
+}

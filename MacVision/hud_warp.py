@@ -16,7 +16,8 @@ def warp_style_choice(data):
     return value if isinstance(value, str) and value in WARP_STYLES else "sweep"
 
 _warp_config = read_config()
-WARP_ENABLED = _warp_config.get("motion_warp", False) is True
+LOCAL_WARP_ENABLED = _warp_config.get("motion_warp", False) is True
+WARP_ENABLED = LOCAL_WARP_ENABLED
 WARP_STYLE = warp_style_choice(_warp_config)
 
 ON_ACCEL = 1.8
@@ -67,6 +68,59 @@ def threshold_settings(data):
 
 
 WARP_THRESHOLDS = threshold_settings(_warp_config)
+
+# Local values are immutable fallbacks; incoming display preferences never write
+# appearance.json, car parameters or any model/transport state.
+LOCAL_WARP_STYLE = WARP_STYLE
+LOCAL_WARP_THRESHOLDS = WARP_THRESHOLDS
+REMOTE_WARP_STATUS = "local"
+
+
+def _snapshot_integer(values, key):
+    """Canonical bounded base64 integer. Distinguish zero/local from malformed."""
+    from base64 import b64decode
+    value = values.get(key)
+    if not isinstance(value, str) or len(value) > 16:
+        return None
+    try:
+        raw = b64decode(value, validate=True)
+        if not raw or len(raw) > 4 or not raw.isdigit():
+            return None
+        number = int(raw)
+        return number if raw == str(number).encode() else None
+    except (TypeError, ValueError):
+        return None
+
+
+def remote_preferences(values):
+    """One complete Web threshold group, or local. Invalid Web groups disable art."""
+    from hud_style import remote_warp
+    if not isinstance(values, dict):
+        return LOCAL_WARP_ENABLED, LOCAL_WARP_STYLE, LOCAL_WARP_THRESHOLDS, "local"
+    enabled = remote_warp(values, LOCAL_WARP_ENABLED)
+    mode = _snapshot_integer(values, "ClusterMacHudWarpStyle")
+    style = {1: "classic", 2: "sweep"}.get(mode, LOCAL_WARP_STYLE)
+    source = _snapshot_integer(values, "ClusterMacHudWarpThresholdSource")
+    if "ClusterMacHudWarpThresholdSource" not in values or source == 0:
+        return enabled, style, LOCAL_WARP_THRESHOLDS, "local"
+    if source != 1:
+        return enabled, style, LOCAL_WARP_THRESHOLDS, "invalid-web-source"
+    keys = ("ClusterMacHudWarpOnAccel", "ClusterMacHudWarpOffAccel", "ClusterMacHudWarpDwellMs")
+    raw = tuple(_snapshot_integer(values, key) for key in keys)
+    if any(value is None for value in raw):
+        return enabled, style, LOCAL_WARP_THRESHOLDS, "incomplete-web-thresholds"
+    on, off, dwell = raw
+    try:
+        thresholds = validate_thresholds(dict(zip(THRESHOLD_KEYS, (on / 10., off / 10., dwell / 1000.))))
+    except ValueError:
+        return enabled, style, LOCAL_WARP_THRESHOLDS, "invalid-web-thresholds"
+    return enabled, style, thresholds, "web"
+
+
+def apply_remote_settings(values):
+    global WARP_ENABLED, WARP_STYLE, WARP_THRESHOLDS, REMOTE_WARP_STATUS
+    WARP_ENABLED, WARP_STYLE, WARP_THRESHOLDS, REMOTE_WARP_STATUS = remote_preferences(values)
+
 
 def allowed(s):
     if (getattr(s,'onroad',False) is not True
@@ -255,10 +309,15 @@ def selected_streaks(cx, phase, amount, theme, level, night, navigation, *, styl
 
 
 def tick_renderer(renderer,s,now):
+    from hud_style import refresh_remote
+    refresh_remote(now)
     from hud_style import HUD_THEME, MOTION_OPTIONS
     gate=getattr(renderer,'_mac_warp_gate',None)
-    if gate is None: gate=renderer._mac_warp_gate=WarpGate()
-    enabled=(WARP_ENABLED and HUD_THEME in THEMES
+    if gate is None or (gate.on_accel, gate.off_accel, gate.dwell_s) != WARP_THRESHOLDS:
+        gate=renderer._mac_warp_gate=WarpGate()
+    # Keep the requested on flag for legacy-motion suppression, but an invalid
+    # complete Web threshold group must never run either acceleration effect.
+    enabled=(WARP_ENABLED and REMOTE_WARP_STATUS in ("local", "web") and HUD_THEME in THEMES
              and MOTION_OPTIONS.get('level') in ('low','medium')
              and MOTION_OPTIONS.get('motion') is True
              and renderer._mac_reference_layout(s))

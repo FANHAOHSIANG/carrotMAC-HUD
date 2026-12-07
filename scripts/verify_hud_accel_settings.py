@@ -38,6 +38,7 @@ try:
         for effect in warp.WARP_STYLES:
             warp.WARP_STYLE=effect
             for label,values,expected in profiles:
+                warp.WARP_THRESHOLDS = values
                 config=dict(zip(warp.THRESHOLD_KEYS,values));r._mac_warp_gate=warp.WarpGate(config)
                 levels=[]
                 for i in range(18):
