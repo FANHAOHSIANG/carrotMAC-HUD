@@ -383,7 +383,8 @@ def ordinary_motion_enabled(renderer):
 
 
 def flow_layout(renderer,state):
-    import cluster_renderer as native
+    from cluster_renderer import (DESIGN_WIDTH,DESIGN_HEIGHT,NAVI_LIVE_PANEL_X,
+                                  SIDE_GAUGE_LEFT_CENTER_X,SIDE_GAUGE_COLUMN_GAP,TPMS_STATUS_CENTER_X)
     w,h=renderer.width,renderer.height
     if min(w,h)<=0 or not renderer._mac_reference_layout(state):
         return None
@@ -391,22 +392,21 @@ def flow_layout(renderer,state):
     # Reference layout excludes swapped panels; the underlying Mac hook
     # shifts the gauges by 230 in mode 7, including when the route is missing.
     mode=renderer._effective_screen_mode(state)
-    nav_mode=getattr(native,'CLUSTER_SCREEN_MODE_MAP_CARD',
-                     getattr(native,'CLUSTER_SCREEN_MODE_NAV_MODEL',None))
-    gauge_offset=230. if mode==nav_mode else 0.
+    # Both supported names (MAP_CARD/NAV_MODEL) use the existing mode ID 7.
+    gauge_offset=230. if mode==7 else 0.
     cx=.5-shift/w
-    sx,sy=w/native.DESIGN_WIDTH,h/native.DESIGN_HEIGHT
-    center=cx*native.DESIGN_WIDTH
-    regions=((0,0,native.DESIGN_WIDTH,120),(0,0,370,native.DESIGN_HEIGHT),
-             (0,252,460,native.DESIGN_HEIGHT),
-             (center-110,0,center+110,native.DESIGN_HEIGHT),
-             (native.SIDE_GAUGE_LEFT_CENTER_X+gauge_offset-54,0,
-              native.SIDE_GAUGE_LEFT_CENTER_X+gauge_offset+native.SIDE_GAUGE_COLUMN_GAP+54,386),
-             (native.TPMS_STATUS_CENTER_X+gauge_offset-65,350,
-              native.TPMS_STATUS_CENTER_X+gauge_offset+65,native.DESIGN_HEIGHT),
-             (native.NAVI_LIVE_PANEL_X,0,native.DESIGN_WIDTH,native.DESIGN_HEIGHT))
+    sx,sy=w/DESIGN_WIDTH,h/DESIGN_HEIGHT
+    center=cx*DESIGN_WIDTH
+    regions=((0,0,DESIGN_WIDTH,120),(0,0,370,DESIGN_HEIGHT),
+             (0,252,460,DESIGN_HEIGHT),
+             (center-110,0,center+110,DESIGN_HEIGHT),
+             (SIDE_GAUGE_LEFT_CENTER_X+gauge_offset-54,0,
+              SIDE_GAUGE_LEFT_CENTER_X+gauge_offset+SIDE_GAUGE_COLUMN_GAP+54,386),
+             (TPMS_STATUS_CENTER_X+gauge_offset-65,350,
+              TPMS_STATUS_CENTER_X+gauge_offset+65,DESIGN_HEIGHT),
+             (NAVI_LIVE_PANEL_X,0,DESIGN_WIDTH,DESIGN_HEIGHT))
     boxes=tuple((l*sx,t*sy,r*sx,b*sy) for l,t,r,b in regions)
-    return w,h,cx,native.NAVI_LIVE_PANEL_X/native.DESIGN_WIDTH,boxes
+    return w,h,cx,NAVI_LIVE_PANEL_X/DESIGN_WIDTH,boxes
 
 
 def visible_geometry(cx,phase,amount,theme,level,night,right,style):
