@@ -111,12 +111,37 @@ class WarpTests(unittest.TestCase):
             r=S(_mac_warp_gate=S(amount=0.),_mac_motion_safe=True)
             self.assertTrue(w.ordinary_motion_enabled(r))
             r._mac_warp_gate.amount=.8
+            r._mac_warp_drawn=True
             self.assertFalse(w.ordinary_motion_enabled(r))
+            r._mac_warp_drawn=False
+            self.assertTrue(w.ordinary_motion_enabled(r))
             r._mac_warp_gate.amount=0.
             r._mac_cruise_drawn=True
             self.assertFalse(w.ordinary_motion_enabled(r))
             r._mac_cruise_drawn=False
             r._mac_motion_safe=False
             self.assertFalse(w.ordinary_motion_enabled(r))
+
+    def test_visible_geometry_halo_and_style(self):
+        from hud_visible_warp import monitor_safe_segments
+        for cx in (.294,.427):
+            for phase in (.0,.17,.31,.55,.92):
+                for name in w.THEMES:
+                    ops=w.visible_geometry(cx,phase,.8,name,'medium',False,.585,'sweep')
+                    classic=w.visible_geometry(cx,phase,.8,name,'medium',False,.585,'classic')
+                    self.assertTrue(ops and classic)
+                    self.assertNotEqual(ops,classic)
+                    self.assertLessEqual(len(ops),400)
+                    self.assertTrue(all(0<q[-1]<=245 for q in ops))
+                    masks=((0,0,370,462),(cx*1920-110,0,cx*1920+110,462))
+                    safe=monitor_safe_segments(ops,masks,1920,462)
+                    for x,y,xx,yy,thickness,_,alpha in safe:
+                        self.assertGreater(alpha,0)
+                        pad=thickness*462/480/2.
+                        for t in (0.,.25,.5,.75,1.):
+                            px=(x+(xx-x)*t)*1920
+                            py=(y+(yy-y)*t)*462
+                            self.assertFalse(any(l-pad+1e-6<px<r+pad-1e-6 and top-pad+1e-6<py<bottom+pad-1e-6
+                                                 for l,top,r,bottom in masks))
 
 if __name__=='__main__':unittest.main()
