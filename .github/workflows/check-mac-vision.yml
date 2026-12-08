@@ -125,6 +125,7 @@ jobs:
             timeout 480s xvfb-run -a -s '-screen 0 1920x462x24' python -u scripts/render_hud_themes.py /tmp/carrot hud-preview
             timeout 180s xvfb-run -a -s '-screen 0 1920x462x24' python -u scripts/render_hud_signatures.py /tmp/carrot hud-preview
             timeout 300s xvfb-run -a -s '-screen 0 1920x462x24' python -u scripts/render_hud_warp.py /tmp/carrot hud-preview
+            timeout 120s xvfb-run -a -s '-screen 0 1920x462x24' python -u scripts/render_hud_ar_cruise.py /tmp/carrot hud-preview
             timeout 300s xvfb-run -a -s '-screen 0 1920x462x24' python -u scripts/render_hud_warp_modes.py /tmp/carrot hud-preview
             timeout 180s xvfb-run -a -s '-screen 0 1920x462x24' python -u scripts/verify_hud_accel_settings.py /tmp/carrot hud-preview
             timeout 180s xvfb-run -a -s '-screen 0 1920x462x24' python -u scripts/check_hud_web_accel.py /tmp/carrot hud-preview
