@@ -135,7 +135,8 @@ LAMP_FACES = {(b,l,r): lamp_geometry(STYLE,b,l,r) for b in (False,True)
 REST_FACES = FACES + LAMP_FACES[False,False,False]
 
 def draw(vehicle):
-    draw_mesh(vehicle, REST_FACES)
+    from hud_style import HUD_THEME
+    draw_mesh(vehicle, REST_FACES, ar_finish=HUD_THEME=="ar")
 
 
 def draw_lamps(vehicle, brake, left, right):
@@ -143,7 +144,7 @@ def draw_lamps(vehicle, brake, left, right):
     draw_mesh(vehicle, LAMP_FACES[brake,left,right], -.0015)
 
 
-def draw_mesh(vehicle, faces, lens_offset=0.0):
+def draw_mesh(vehicle, faces, lens_offset=0.0, *, ar_finish=False):
     import pyray as rl
     rl.rl_push_matrix()
     try:
@@ -158,6 +159,10 @@ def draw_mesh(vehicle, faces, lens_offset=0.0):
         try:
             rl.rl_begin(0x0004)  # rlgl RL_TRIANGLES
             try:
+                if ar_finish:
+                    from hud_ar_finish import draw_ego_finish
+                    draw_ego_finish(rl,FACES,PAINT[STYLE])
+                    faces=LAMP_FACES[False,False,False]
                 for rgb, points in faces:
                     rl.rl_color4ub(*rgb,255)
                     for i in range(1,len(points)-1):

@@ -19,6 +19,9 @@ def material_ops(theme,role):
     """Panel-relative rectangles and strokes; no vehicle or warning semantics."""
     if theme not in PROFILES or role not in ("instrument","route"):
         return ()
+    if theme == "ar":
+        from hud_ar_art import glass_ops
+        return glass_ops(role)
     opacity,top,bottom,accent,kind=PROFILES[theme]
     ops=[("gradient",.03,.03,.94,.94,opacity),
          ("shine",.05,.055,.90,top,round(accent*.22)),

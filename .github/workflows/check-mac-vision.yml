@@ -22,7 +22,7 @@ permissions:
 jobs:
   integration:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -110,7 +110,7 @@ jobs:
             # Use runner graphics packages when available. CJK font downloads
             # are not a prerequisite for comparing native theme geometry.
             missing=()
-            for pkg in xvfb xauth libgl1-mesa-dri libglx-mesa0 libgl1 libxrandr2 libxi6 libxcursor1 libxinerama1 fonts-noto-cjk; do
+            for pkg in xvfb xauth libgl1-mesa-dri libglx-mesa0 libgl1 libxrandr2 libxi6 libxcursor1 libxinerama1 fonts-noto-cjk ffmpeg; do
               if ! dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -qx 'install ok installed'; then
                 missing+=("$pkg")
               fi
@@ -125,6 +125,7 @@ jobs:
             timeout 480s xvfb-run -a -s '-screen 0 1920x462x24' python -u scripts/render_hud_themes.py /tmp/carrot hud-preview
             timeout 180s xvfb-run -a -s '-screen 0 1920x462x24' python -u scripts/render_hud_signatures.py /tmp/carrot hud-preview
             timeout 300s xvfb-run -a -s '-screen 0 1920x462x24' python -u scripts/render_hud_warp.py /tmp/carrot hud-preview
+            timeout 180s xvfb-run -a -s '-screen 0 1920x462x24' python -u scripts/render_hud_ar_cruise.py /tmp/carrot hud-preview
             timeout 300s xvfb-run -a -s '-screen 0 1920x462x24' python -u scripts/render_hud_warp_modes.py /tmp/carrot hud-preview
             timeout 180s xvfb-run -a -s '-screen 0 1920x462x24' python -u scripts/verify_hud_accel_settings.py /tmp/carrot hud-preview
             timeout 180s xvfb-run -a -s '-screen 0 1920x462x24' python -u scripts/check_hud_web_accel.py /tmp/carrot hud-preview
@@ -177,3 +178,10 @@ jobs:
           name: native-hud-v2-preview
           path: hud-preview/
           if-no-files-found: error
+      - name: Upload complete AR render and encode evidence
+        if: always() && (github.ref == 'refs/heads/main' || github.base_ref == 'main')
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-ar-review
+          path: hud-preview/ar-review/
+          if-no-files-found: warn

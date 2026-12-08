@@ -34,6 +34,36 @@ _base.POLISH_HOOKS += (
 _base.MODULES += ("hud_warp.py",)
 _base.POLISH_HOOKS += (('        gear = gear_screen(state)\n        if gear is not None:\n            self._gear_screens.draw(self, state, gear)\n', '        from hud_warp import tick_renderer\n        tick_renderer(self,state,time.monotonic())\n        gear = gear_screen(state)\n        if gear is not None:\n            self._gear_screens.draw(self, state, gear)\n'), ('        self._draw_mac_scene_art(state)\n', '        self._draw_mac_scene_art(state)\n        from hud_warp import draw_background\n        draw_background(rl,self,state)\n'), ('            if self._mac_reference_layout(state):\n                from hud_road_flow import draw as draw_road_flow, clip_bounds\n', '            from hud_warp import WARP_ENABLED\n            if self._mac_reference_layout(state) and not WARP_ENABLED:\n                from hud_road_flow import draw as draw_road_flow, clip_bounds\n'), ('                draw_motion_art(rl,state,signal_lights,DESIGN_WIDTH,DESIGN_HEIGHT,theme=HUD_THEME,**MOTION_OPTIONS)\n', '                from hud_warp import WARP_ENABLED\n                motion_options=dict(MOTION_OPTIONS)\n                if WARP_ENABLED:\n                    motion_options["motion"]=False\n                draw_motion_art(rl,state,signal_lights,DESIGN_WIDTH,DESIGN_HEIGHT,theme=HUD_THEME,**motion_options)\n'))
 
+# Additive hooks keep the prior installed form reversible; do not rewrite the
+# existing published rows (older installations are normalized in reverse order).
+_base.MODULES += ("hud_cruise_flow.py", "hud_ar_art.py", "hud_visible_warp.py", "hud_ar_finish.py")
+_base.ROAD_EDGE_HOOKS += (
+    ('cluster_models.py', '    right_road_edge_offset: float | None = None\n',
+     '    hud_motion_received: float = 0.0\n    hud_motion_deadline: float = 0.0\n'),
+    ('cluster_live.py', '        cruise_override_kph = None\n',
+     '        from hud_warp import live_motion_times\n'
+     '        motion_received,motion_deadline=live_motion_times(self,car_state,now)\n'
+     '        state=replace(state,hud_motion_received=motion_received,hud_motion_deadline=motion_deadline)\n'),
+)
+_base.POLISH_HOOKS += (
+    ('        draw_background(rl,self,state)\n',
+     '        draw_background(rl,self,state)\n'
+     '        from hud_warp import draw_cruise_background\n'
+     '        draw_cruise_background(rl,self,state)\n'),
+    ('            from hud_warp import WARP_ENABLED\n'
+     '            if self._mac_reference_layout(state) and not WARP_ENABLED:\n',
+     '            from hud_warp import ordinary_motion_enabled\n'
+     '            if self._mac_reference_layout(state) and ordinary_motion_enabled(self):\n'),
+    ('                from hud_warp import WARP_ENABLED\n'
+     '                motion_options=dict(MOTION_OPTIONS)\n'
+     '                if WARP_ENABLED:\n'
+     '                    motion_options["motion"]=False\n',
+     '                from hud_warp import ordinary_motion_enabled\n'
+     '                motion_options=dict(MOTION_OPTIONS)\n'
+     '                if not ordinary_motion_enabled(self):\n'
+     '                    motion_options["motion"]=False\n'),
+)
+
 # Preserve the existing CLI and import contract for installer regression tests.
 from install_base import *
 

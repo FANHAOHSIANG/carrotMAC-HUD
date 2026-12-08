@@ -180,6 +180,9 @@ def material_vertex(choice, rgb, alpha, t, u):
     if spec is None:
         return (*rgb,alpha)
     kind,_,opacity=spec
+    if choice=="ar":
+        from hud_ar_finish import road_color
+        return road_color(tuple(rgb),alpha,t,u,opacity)
     fade=min(1.,t/.12,(1.-t)/.24)
     fade=fade*fade*(3.-2.*fade)
     center=1.-abs(2.*u-1.)
@@ -455,24 +458,9 @@ def arrow_spans(start,end):
                  if start+usable*f+length<end-1.)
 
 def ar_grid_segments():
-    """Decorative normalized screen-space lattice, never scene geometry."""
-    result=[]
-    # Side-only holographic HUD panels. Stop before the actual central roadway.
-    for mirror in (False,True):
-        def add(x,y,xx,yy,alpha):
-            if mirror:
-                x,xx=1.-x,1.-xx
-            result.append((x,y,xx,yy,alpha))
-        for j in range(9):
-            u=j/8.
-            add(.015+.29*u,.04+.15*u,.015+.29*u,.95-.48*u,round(55-24*u))
-        for j in range(8):
-            v=j/7.
-            add(.015,.04+.91*v,.305,.19+.28*v,round(36+15*(1-v)))
-        for j in range(5):
-            u=j/4.
-            add(.015+.29*u,.04+.15*u,.305,.47,24)
-    return tuple(result)
+    from hud_ar_art import grid_segments
+    return grid_segments()
+
 
 def scene_art(choice):
     return SCENE_ART.get(choice)

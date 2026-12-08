@@ -5,6 +5,7 @@ Thresholds are provisional visual settings, not vehicle/control safety threshold
 import math
 from hud_signature import SIGNATURES
 from hud_style import read_config
+from hud_cruise_flow import CruiseGate, eligible as cruise_eligible, cruise_streaks, mask_segments
 
 # Local opt-in only. Existing configs keep the latest sweep; neither style
 # can turn the master switch on. Unknown values fail back to the same default.
@@ -321,21 +322,135 @@ def tick_renderer(renderer,s,now):
              and MOTION_OPTIONS.get('level') in ('low','medium')
              and MOTION_OPTIONS.get('motion') is True
              and renderer._mac_reference_layout(s))
-    gate.step(s,now,enabled=enabled,context=(HUD_THEME,renderer.screen_mode,
-              renderer._effective_screen_mode(s),MOTION_OPTIONS.get('level'),MOTION_OPTIONS.get('night'),WARP_STYLE))
+    context=(HUD_THEME,renderer.screen_mode,renderer._effective_screen_mode(s),
+             MOTION_OPTIONS.get('level'),MOTION_OPTIONS.get('night'),WARP_STYLE)
+    gate.step(s,now,enabled=enabled,context=context)
+    cruise=getattr(renderer,'_mac_cruise_gate',None)
+    if cruise is None:
+        cruise=renderer._mac_cruise_gate=CruiseGate()
+    received=getattr(s,'hud_motion_received',0.)
+    deadline=getattr(s,'hud_motion_deadline',0.)
+    renderer._mac_motion_safe=(getattr(s,'gear_valid',False) is True and
+                               cruise_eligible(s,now,received,deadline,'live_brake_lamps'))
+    renderer._mac_cruise_drawn=False
+    renderer._mac_warp_drawn=False
+    cruise.step(getattr(s,'speed_kph',None),now,received,
+                enabled=(renderer._mac_motion_safe and HUD_THEME in THEMES
+                         and MOTION_OPTIONS.get('level') in ('low','medium')
+                         and MOTION_OPTIONS.get('motion') is True
+                         and (not WARP_ENABLED or REMOTE_WARP_STATUS in ('local','web'))
+                         and renderer._mac_reference_layout(s)),context=context)
+
+
+def live_motion_times(source, car_state, now):
+    """Tag actual source receipt; do not let recreated UI state extend validity."""
+    from cluster_route_replay import safe_get
+    try:
+        if (not safe_get(car_state,'canValid',False) or safe_get(car_state,'brakePressed',True)
+                or str(safe_get(car_state,'gearShifter','')).split('.')[-1].lower()!='drive'):
+            return 0.,0.
+        valid=getattr(source.sm,'valid',{})
+        if not valid.get('deviceState',False):
+            return 0.,0.
+        deadlines=[]
+        for service,ttl in (('carState',.25),('modelV2',.5),('longitudinalPlan',.5),('selfdriveState',.5)):
+            received=source._service_receive_time(service)
+            if (not source._service_alive(service) or not valid.get(service,False)
+                    or not finite(received) or received>now):
+                return 0.,0.
+            deadlines.append(received+ttl)
+        return source._service_receive_time('carState'),min(deadlines)
+    except (AttributeError,KeyError,ValueError,TypeError):
+        return 0.,0.
+
+
+def warp_in_progress(renderer):
+    gate=getattr(renderer,'_mac_warp_gate',None)
+    # Track the rendered strokes, not just an enabled switch or a gate latch.
+    return bool(WARP_ENABLED and gate is not None and gate.amount>0.
+                and REMOTE_WARP_STATUS in ('local','web')
+                and getattr(renderer,'_mac_warp_drawn',True))
+
+
+def ordinary_motion_enabled(renderer):
+    """Do not suppress normal motion simply because strong acceleration is selected."""
+    if warp_in_progress(renderer) or getattr(renderer,'_mac_cruise_drawn',False):
+        return False
+    if WARP_ENABLED:
+        # The fallback may only run with fresh, admissible source data.
+        return REMOTE_WARP_STATUS in ('local','web') and getattr(renderer,'_mac_motion_safe',False)
+    return True
+
+
+def flow_layout(renderer,state):
+    from cluster_renderer import (DESIGN_WIDTH,DESIGN_HEIGHT,NAVI_LIVE_PANEL_X,
+                                  SIDE_GAUGE_LEFT_CENTER_X,SIDE_GAUGE_COLUMN_GAP,TPMS_STATUS_CENTER_X)
+    w,h=renderer.width,renderer.height
+    if min(w,h)<=0 or not renderer._mac_reference_layout(state):
+        return None
+    shift=renderer._world_view_shift_x(state)
+    # Reference layout excludes swapped panels; the underlying Mac hook
+    # shifts the gauges by 230 in mode 7, including when the route is missing.
+    mode=renderer._effective_screen_mode(state)
+    # Both supported names (MAP_CARD/NAV_MODEL) use the existing mode ID 7.
+    gauge_offset=230. if mode==7 else 0.
+    cx=.5-shift/w
+    sx,sy=w/DESIGN_WIDTH,h/DESIGN_HEIGHT
+    center=cx*DESIGN_WIDTH
+    regions=((0,0,DESIGN_WIDTH,120),(0,0,370,DESIGN_HEIGHT),
+             (0,252,460,DESIGN_HEIGHT),
+             (center-110,0,center+110,DESIGN_HEIGHT),
+             (SIDE_GAUGE_LEFT_CENTER_X+gauge_offset-54,0,
+              SIDE_GAUGE_LEFT_CENTER_X+gauge_offset+SIDE_GAUGE_COLUMN_GAP+54,386),
+             (TPMS_STATUS_CENTER_X+gauge_offset-65,350,
+              TPMS_STATUS_CENTER_X+gauge_offset+65,DESIGN_HEIGHT),
+             (NAVI_LIVE_PANEL_X,0,DESIGN_WIDTH,DESIGN_HEIGHT))
+    boxes=tuple((l*sx,t*sy,r*sx,b*sy) for l,t,r,b in regions)
+    return w,h,cx,NAVI_LIVE_PANEL_X/DESIGN_WIDTH,boxes
+
+
+def visible_geometry(cx,phase,amount,theme,level,night,right,style):
+    """C4-reviewed bright core and halo. Preserve low/medium and style selection."""
+    from hud_visible_warp import streaks_classic as classic, streaks as sweep
+    if level not in ('low','medium'):
+        return ()
+    strength=amount*(.62 if level=='low' else 1.)
+    return (classic if style=='classic' else sweep)(cx,phase,strength,theme,night,right)
+
+
+def draw_cruise_background(rl,renderer,state):
+    from hud_style import HUD_THEME,MOTION_OPTIONS,FRAMES
+    gate=getattr(renderer,'_mac_cruise_gate',None)
+    if gate is None or not gate.amount or warp_in_progress(renderer):
+        return
+    layout=flow_layout(renderer,state)
+    if layout is None:
+        return
+    w,h,cx,right,boxes=layout
+    lines=mask_segments(cruise_streaks(cx,gate.phase,gate.amount,FRAMES[HUD_THEME][2],
+                        MOTION_OPTIONS.get('night',True),right,
+                        MOTION_OPTIONS['level']),boxes,w,h)
+    renderer._mac_cruise_drawn=bool(lines)
+    from hud_ar_finish import draw_flow_stroke
+    for x,y,xx,yy,width,rgb,alpha in lines:
+        draw_flow_stroke(rl,x*w,y*h,xx*w,yy*h,width*h/480.,rgb,alpha,soft=HUD_THEME=="ar")
 
 
 def draw_background(rl,renderer,state):
     from hud_style import HUD_THEME,MOTION_OPTIONS
+    from hud_visible_warp import monitor_safe_segments
     gate=getattr(renderer,'_mac_warp_gate',None)
-    if not WARP_ENABLED or gate is None or gate.amount<=0: return
-    w,h=renderer.width,renderer.height
-    if min(w,h)<=0: return
-    shift=renderer._world_view_shift_x(state)
-    offset=renderer._driving_panel_offset_design_x()*w/1920. if abs(shift)>.001 else 0.
-    cx=(w*.5+offset-shift)/w
-    # Monitor shift is much larger than the compact-navigation shift.
-    navigation=abs(shift/w)<.12
-    for x,y,xx,yy,width,rgb,a in selected_streaks(cx,gate.phase,gate.amount,HUD_THEME,
-                                       MOTION_OPTIONS['level'],MOTION_OPTIONS['night'],navigation):
-        rl.draw_line_ex(rl.Vector2(x*w,y*h),rl.Vector2(xx*w,yy*h),width*h/480.,rl.Color(*rgb,a))
+    renderer._mac_warp_drawn=False
+    if not WARP_ENABLED or gate is None or gate.amount<=0:
+        return
+    layout=flow_layout(renderer,state)
+    if layout is None:
+        return
+    w,h,cx,right,boxes=layout
+    lines=visible_geometry(cx,gate.phase,gate.amount,HUD_THEME,
+                           MOTION_OPTIONS['level'],MOTION_OPTIONS['night'],right,WARP_STYLE)
+    lines=monitor_safe_segments(lines,boxes,w,h)
+    renderer._mac_warp_drawn=bool(lines)
+    from hud_ar_finish import draw_flow_stroke
+    for x,y,xx,yy,width,rgb,alpha in lines:
+        draw_flow_stroke(rl,x*w,y*h,xx*w,yy*h,width*h/480.,rgb,alpha,soft=HUD_THEME=="ar")
