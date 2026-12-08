@@ -431,8 +431,9 @@ def draw_cruise_background(rl,renderer,state):
                         MOTION_OPTIONS.get('night',True),right,
                         MOTION_OPTIONS['level']),boxes,w,h)
     renderer._mac_cruise_drawn=bool(lines)
+    from hud_ar_finish import draw_flow_stroke
     for x,y,xx,yy,width,rgb,alpha in lines:
-        rl.draw_line_ex(rl.Vector2(x*w,y*h),rl.Vector2(xx*w,yy*h),width*h/480.,rl.Color(*rgb,alpha))
+        draw_flow_stroke(rl,x*w,y*h,xx*w,yy*h,width*h/480.,rgb,alpha,soft=HUD_THEME=="ar")
 
 
 def draw_background(rl,renderer,state):
@@ -450,5 +451,6 @@ def draw_background(rl,renderer,state):
                            MOTION_OPTIONS['level'],MOTION_OPTIONS['night'],right,WARP_STYLE)
     lines=monitor_safe_segments(lines,boxes,w,h)
     renderer._mac_warp_drawn=bool(lines)
+    from hud_ar_finish import draw_flow_stroke
     for x,y,xx,yy,width,rgb,alpha in lines:
-        rl.draw_line_ex(rl.Vector2(x*w,y*h),rl.Vector2(xx*w,yy*h),width*h/480.,rl.Color(*rgb,alpha))
+        draw_flow_stroke(rl,x*w,y*h,xx*w,yy*h,width*h/480.,rgb,alpha,soft=HUD_THEME=="ar")
