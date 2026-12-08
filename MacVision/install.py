@@ -36,7 +36,7 @@ _base.POLISH_HOOKS += (('        gear = gear_screen(state)\n        if gear is n
 
 # Additive hooks keep the prior installed form reversible; do not rewrite the
 # existing published rows (older installations are normalized in reverse order).
-_base.MODULES += ("hud_cruise_flow.py", "hud_ar_art.py")
+_base.MODULES += ("hud_cruise_flow.py", "hud_ar_art.py", "hud_visible_warp.py")
 _base.ROAD_EDGE_HOOKS += (
     ('cluster_models.py', '    right_road_edge_offset: float | None = None\n',
      '    hud_motion_received: float = 0.0\n    hud_motion_deadline: float = 0.0\n'),
