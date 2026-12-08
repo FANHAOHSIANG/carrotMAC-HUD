@@ -64,7 +64,7 @@ try:
                 sheet=Image.new('RGB',(1920,924));sheet.paste(a,(0,0));sheet.paste(b,(0,462))
                 frames.append(sheet.resize((1280,616),Image.Resampling.LANCZOS))
         if frames:frames[0].save(out/f'{theme}-native-sweep-comparison.gif',save_all=True,append_images=frames[1:],duration=40,loop=0,disposal=2)
-        assert sum(changed)>=len(changed)*.8,(theme,'insufficient geometry changes')
+        assert all(changed),(theme,'unchanged frames')
         clock.now=base+3.1;s=replace(state);capture(s)
         timings={'before':[],'after':[]}
         for i in range(16):
