@@ -1,5 +1,6 @@
 import ast
 from pathlib import Path
+from unittest.mock import patch
 from types import SimpleNamespace as S
 import unittest
 import hud_warp as w
@@ -105,4 +106,17 @@ class WarpTests(unittest.TestCase):
         self.assertIn('self._gear_screens.draw',rows[0][0])
         draw=[b for a,b in POLISH_HOOKS if 'draw_background(rl' in b]
         self.assertTrue(draw[0].startswith('        self._draw_mac_scene_art(state)'))
+    def test_normal_motion_only_yields_to_an_actual_warp(self):
+        with patch.object(w,'WARP_ENABLED',True),patch.object(w,'REMOTE_WARP_STATUS','local'):
+            r=S(_mac_warp_gate=S(amount=0.),_mac_motion_safe=True)
+            self.assertTrue(w.ordinary_motion_enabled(r))
+            r._mac_warp_gate.amount=.8
+            self.assertFalse(w.ordinary_motion_enabled(r))
+            r._mac_warp_gate.amount=0.
+            r._mac_cruise_drawn=True
+            self.assertFalse(w.ordinary_motion_enabled(r))
+            r._mac_cruise_drawn=False
+            r._mac_motion_safe=False
+            self.assertFalse(w.ordinary_motion_enabled(r))
+
 if __name__=='__main__':unittest.main()
