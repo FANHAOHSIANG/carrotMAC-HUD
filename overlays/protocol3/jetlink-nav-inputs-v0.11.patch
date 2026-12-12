@@ -1,0 +1,101 @@
+diff --git a/JetlinkKit/Sources/JetlinkServer/ModelSpec.swift b/JetlinkKit/Sources/JetlinkServer/ModelSpec.swift
+index 4f36eb0..f68e207 100644
+--- a/JetlinkKit/Sources/JetlinkServer/ModelSpec.swift
++++ b/JetlinkKit/Sources/JetlinkServer/ModelSpec.swift
+@@ -18,6 +18,9 @@ public enum ModelConstants {
+   /// What each layout consumes itself; every other input is an extra input.
+   public static let statefulInputs = Set(Pinned.statefulInputs)
+   public static let queuedInputs = Set(Pinned.queuedInputs)
++  /// Carrot navigation tensors are established protocol-3 payloads. They are
++  /// large by design and stay after the ordinary scalar/conditioning inputs.
++  public static let navigationInputs = ["nav_map", "navigation"]
+   /// An extra input is conditioning, a few floats a frame; a bigger one needs
+   /// code that knows what it is, and the model is refused.
+   public static let maxExtraElements = Pinned.maxExtraElements
+@@ -128,7 +131,9 @@ public struct ModelSpec: Sendable, Equatable {
+   }
+ 
+   private var extraShapes: [NamedShape] {
+-    let consumed = stateful ? ModelConstants.statefulInputs.union(statePairs.map(\.input)) : ModelConstants.queuedInputs
++    let consumed = stateful
++      ? ModelConstants.statefulInputs.union(statePairs.map(\.input)).union(ModelConstants.navigationInputs)
++      : ModelConstants.queuedInputs
+     return inputShapes.filter { !consumed.contains($0.name) }.sorted { $0.name < $1.name }
+   }
+ 
+@@ -180,7 +185,11 @@ public struct ModelSpec: Sendable, Equatable {
+       ] + extraShapes.map { NamedShape($0.name, [$0.count]) }
+     if stateful {
+       // the pulse is the graph's own input
+-      return [NamedShape("desire", [(input("desire") ?? []).reduce(1, *)])] + scalars
++      let navigation = ModelConstants.navigationInputs.compactMap { name -> NamedShape? in
++        guard let shape = input(name) else { return nil }
++        return NamedShape(name, shape)
++      }
++      return [NamedShape("desire", [(input("desire") ?? []).reduce(1, *)])] + scalars + navigation
+     }
+     let dp = input("desire_pulse") ?? [0, 0, 0]
+     return [NamedShape("desire", [dp.count > 2 ? dp[2] : 0])] + scalars
+diff --git a/JetlinkKit/Tests/JetlinkServerTests/SpecTests.swift b/JetlinkKit/Tests/JetlinkServerTests/SpecTests.swift
+index 1cbf289..f60a9b8 100644
+--- a/JetlinkKit/Tests/JetlinkServerTests/SpecTests.swift
++++ b/JetlinkKit/Tests/JetlinkServerTests/SpecTests.swift
+@@ -39,6 +39,25 @@ struct SpecTests {
+     #expect(stateful.inferRespBytes == Wire.inferRespSize + 4 * 48)
+   }
+ 
++  @Test("Carrot navigation frames keep their protocol-3 wire order", arguments: [[47], [1, 47]])
++  func navigationWire(_ navigationShape: [Int]) throws {
++    let base = try ModelSpec.from(Fixture.json("tiny_stateful.spec.json"))
++    // Reverse declaration order deliberately: the wire order is canonical.
++    let spec = ModelSpec(
++      sha256: base.sha256, nbytes: base.nbytes, frameSkip: base.frameSkip,
++      inputShapes: base.inputShapes + [NamedShape("navigation", navigationShape), NamedShape("nav_map", [1, 1, 256, 256])],
++      outputShapes: base.outputShapes, outputSlices: base.outputSlices, checkpoint: base.checkpoint)
++    #expect(spec.extraInputs == [])
++    #expect(spec.oversizedInputs == [])
++    #expect(spec.packedShapes.map(\.name) == ["desire", "traffic_convention", "action_t", "nav_map", "navigation"])
++    #expect(spec.packedCount == base.packedCount + 65_536 + 47)
++    #expect(spec.inferReqBytes == base.inferReqBytes + 262_332)
++    let layout = Dictionary(uniqueKeysWithValues: spec.packedLayout.map { ($0.name, $0.range) })
++    #expect(layout["nav_map"] == base.packedCount..<(base.packedCount + 65_536))
++    #expect(layout["navigation"] == (base.packedCount + 65_536)..<(base.packedCount + 65_536 + 47))
++    #expect(try ModelSpec.from(spec.dictionary()).packedShapes == spec.packedShapes)
++  }
++
+   /// Lebowski's pad is `slice(-2, None)`, which its sidecar and ENGINE_RESP
+   /// carry as `[-2, null]`. `expected` is jetlink.spec's `to_dict` of this
+   /// spec, `json.dumps(sort_keys=True, separators=(',', ':'))`.
+diff --git a/jetlink/spec.py b/jetlink/spec.py
+index c69e6f9..2894579 100644
+--- a/jetlink/spec.py
++++ b/jetlink/spec.py
+@@ -61,6 +61,9 @@ STATE_OUTPUT_PREFIX = 'next_'
+ # what each layout consumes itself; every other input is an extra input
+ STATEFUL_INPUTS = frozenset({STATEFUL_FRAME, 'desire', 'traffic_convention', 'action_t'})
+ QUEUED_INPUTS = frozenset({'img', 'big_img', 'features_buffer', 'desire_pulse', 'traffic_convention', 'action_t'})
++# Carrot navigation tensors are established protocol-3 payloads. They are
++# large by design and stay after the ordinary scalar/conditioning inputs.
++NAVIGATION_INPUTS = ('nav_map', 'navigation')
+ # An extra input is conditioning, a few floats a frame. Anything bigger (a
+ # camera frame, a new queue) needs code that knows what it is, so the model is
+ # refused rather than packed as floats
+@@ -100,7 +103,7 @@ class ModelSpec:
+   @property
+   def extra_input_names(self) -> tuple[str, ...]:
+     """The inputs this layout does not consume itself, in name order."""
+-    consumed = STATEFUL_INPUTS | set(self.state_pairs) if self.stateful else QUEUED_INPUTS
++    consumed = STATEFUL_INPUTS | set(self.state_pairs) | set(NAVIGATION_INPUTS) if self.stateful else QUEUED_INPUTS
+     return tuple(sorted(n for n in self.input_shapes if n not in consumed))
+ 
+   @property
+@@ -166,7 +169,8 @@ class ModelSpec:
+                **{n: (math.prod(self.input_shapes[n]),) for n in self.extra_inputs or ()}}
+     if self.stateful:
+       # the pulse is the graph's own input
+-      return {'desire': (math.prod(self.input_shapes['desire']),), **scalars}
++      navigation = {n: tuple(self.input_shapes[n]) for n in NAVIGATION_INPUTS if n in self.input_shapes}
++      return {'desire': (math.prod(self.input_shapes['desire']),), **scalars, **navigation}
+     return {'desire': (self.input_shapes['desire_pulse'][2],), **scalars}
+ 
+   @property
