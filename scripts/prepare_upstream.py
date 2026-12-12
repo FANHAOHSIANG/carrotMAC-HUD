@@ -30,7 +30,8 @@ def overlay_patches(root, protocol, product_version="0.8.10"):
             hud = 'jetlink-mac-hud-api4.patch'
         else:
             hud = 'jetlink-mac-hud.patch'
-        return (directory / hud, directory / 'jetlink-autostart.patch', directory / 'jetlink-nav-inputs.patch')
+        nav = 'jetlink-nav-inputs-v0.11.patch' if version >= (0, 11, 0) else 'jetlink-nav-inputs.patch'
+        return (directory / hud, directory / 'jetlink-autostart.patch', directory / nav)
     if protocol == 2:
         return (root / 'v1/jetlink-mac-hud.patch', root / 'AppAutostart/jetlink-autostart.patch')
     raise CompatibilityError(f'尚未適配 protocol {protocol}。')

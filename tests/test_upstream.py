@@ -26,9 +26,11 @@ class ProtocolTests(unittest.TestCase):
                               ('0.8.12', 'jetlink-mac-hud.patch'),
                               ('0.9.0', 'jetlink-mac-hud-api4.patch'),
                               ('0.10.2', 'jetlink-mac-hud-api4.patch'),
-                              ('0.10.4', 'jetlink-mac-hud-api4-frame-parts.patch')]:
+                              ('0.10.4', 'jetlink-mac-hud-api4-frame-parts.patch'),
+                              ('0.11.0', 'jetlink-mac-hud-api4-frame-parts.patch')]:
             patches = prepare.overlay_patches(root, 3, version)
             self.assertEqual(patches[0].name, name)
+            self.assertEqual(patches[2].name, 'jetlink-nav-inputs-v0.11.patch' if version == '0.11.0' else 'jetlink-nav-inputs.patch')
             self.assertTrue(all(patch.is_file() for patch in patches))
 
     def test_missing_constant_blocked(self):
