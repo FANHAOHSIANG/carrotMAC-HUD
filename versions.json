@@ -1,8 +1,8 @@
 {
   "schema": 2,
-  "jetlink_revision": "2a7b0bac4e38672a962ccd1644d4932ef8b732ee",
+  "jetlink_revision": "4fc882e856374e70d81b66e6a8e8d687246007a4",
   "carrot_revision": "a564ce1dc082909b1fdc73b72e64d920336b34d6",
   "protocol": 3,
   "comma_revision": "034581414fa57fb20738a47238d1f8b266fa38d3",
-  "jetlink_version": "0.11.0"
+  "jetlink_version": "0.11.1"
 }
