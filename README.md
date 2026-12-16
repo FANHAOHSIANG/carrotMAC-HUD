@@ -17,6 +17,49 @@ main 已整合經典光條／連續後掠兩款效果、本機加速度設定及
 
 **Mac mini 實機驗證（2026-11-15）**　Jetlink `0.9.0` 可完成更新，HUD 運作正常。此版修正既有 HUD 自訂造成的 P／R 補丁安裝失敗。[修正提交](https://github.com/FANHAOHSIANG/carrotMAC-HUD/commit/58dce3d1678438e451b95c1220f84813670a5c49)
 
+## Mac JetLink 大模型清單（2026-12-16 核對）
+
+本專案的 `main` 固定使用 **JetLink 0.11.1**、Protocol 3。Mac 的 **JetLink App → Models** 直接讀取 [ZoomPilot 官方模型索引](https://github.com/zoompilot/jetlink-model-index/blob/main/index/v1.json)，不是由 HUD helper 維護。看不到更新時，使用 **Refresh Model List**；只更新 HUD 不會改變或切換模型。
+
+下表為官方索引與 [Carrot 測試分支 PR #134](https://github.com/FANHAOHSIANG/openpilot-carrot/pull/134) 按 ONNX SHA-256、大小及模型版本逐筆比對的 **27 款**。Carrot 與 Mac 兩端需選同一款；清單出現或模型準備完成，不等於外接推論已生效，更不是實車驗收。USB GPU（Chestnut）模型不列在這裡。原有 `stable` 及安裝版本未變更。
+
+**openpilot 1.0 大模型：** 官方名稱 **Springbok**，JetLink 清單顯示 **Springbock Model (December 08, 2026)**。**Scarab** 是內建 GPU 小模型，不會出現在 Mac 的 JetLink 大模型清單。
+
+<details>
+<summary>展開 27 款大模型（含 1 款預覽）</summary>
+
+| JetLink App 顯示名稱 | 類別 | ONNX SHA-256 前 12 碼 |
+| --- | --- | --- |
+| Impala Model v1.1 (December 14, 2026) | 2026 Deep RL Models | `d7767e9228fd` |
+| Impala Model (December 08, 2026) | 2026 Deep RL Models | `4372a461bf5f` |
+| Springbock Model (December 08, 2026) | 2026 Deep RL Models | `833d8f965c5d` |
+| Behavior Conditioning Model (December 08, 2026) | 2026 Deep RL Models | `ef60867c007a` |
+| Warthog Model (December 02, 2026) | 2026 Deep RL Models | `4eca9a828896` |
+| Fairy Tale Model v1.1 (November 20, 2026) | 2026 Deep RL Models | `be6030a8b0c6` |
+| Fairy tale model (November 18, 2026) | 2026 Deep RL Models | `bc125a9af330` |
+| Light Speed 2 (November 04, 2026) | 2026 Deep RL Models | `909a14001905` |
+| Light Speed Model v1.1 (October 29, 2026) | 2026 Deep RL Models | `6274eb4a3f3e` |
+| Flip Flop Model (October 23, 2026) | 2026 Deep RL Models | `35976b11be39` |
+| Train Track Model (October 16, 2026) | 2026 Deep RL Models | `ceb38c593005` |
+| Cinque Terre Model V2 (September 08, 2026) | 2026 Deep RL Models | `09d080f36965` |
+| Cinque Terre Model (September 04, 2026) | 2026 Deep RL Models | `e8d821733be1` |
+| BMRLNAP Model v6 (September 01, 2026) | 2026 Deep RL Models | `f3669cb7c8a9` |
+| Sad Model (August 28, 2026) | 2026 Deep RL Models | `3913109713cc` |
+| BMRLNAP Model v3 (August 26, 2026) | 2026 Deep RL Models | `9ef28165590a` |
+| BMRLNAP Model v2 (August 24, 2026) | 2026 Deep RL Models | `6afb28d58bfa` |
+| Happy Birthday Model (August 24, 2026) | 2026 Deep RL Models | `ae90227c1ba5` |
+| I Desire Model (August 21, 2026) | 2026 Deep RL Models | `dcd96339cae7` |
+| BMRLNAP Model (August 20, 2026) | 2026 Deep RL Models | `57a3bf0c312d` |
+| TTTTFBRLM (August 18, 2026) | 2026 Deep RL Models | `1c90cac0bb2b` |
+| Tee Time (August 18, 2026) | 2026 Deep RL Models | `62345fa8406e` |
+| Mountain Dew Model (October 10, 2026) | Master Models | `87fe86ca0813` |
+| Cinque Terre V3 Model (September 17, 2026) | Master Models | `404a18cfd86d` |
+| BMRLNAP Model v4 (August 30, 2026) | Master Models | `a086d5249fc3` |
+| Lebowski Model (July 01, 2026) | Master Models | `a501760a9d1d` |
+| #39490 Fairy Tale 2 | 預覽（未合併） | `d2523a08c822` |
+
+</details>
+
 ## IONIQ 5 車尾燈與 Mac Vision（main 新增，選用）
 
 從 [main ZIP](https://github.com/FANHAOHSIANG/carrotMAC-HUD/archive/refs/heads/main.zip) 解壓縮，停車並退出 Jetlink／HUD helper，執行 `Start-IONIQ5-HUD.command`。原有 stable 實車驗收版下載入口不變。此功能沿用測試分支 `025d3a5e`，已合併原始碼，仍需依 Mac／C4／TURZX 實機驗收；不替換車控模型。
