@@ -1,5 +1,14 @@
 # carrotMAC-HUD
 
+## 更新與清理 Mac 空間
+
+下載並解壓 [main 工具包](https://github.com/FANHAOHSIANG/carrotMAC-HUD/archive/refs/heads/main.zip)，保留整個目錄。請用新版入口，舊版 03 不會自動取得新版入口本身。只清理舊暫存不必先更新 App。
+
+1. 先退出 JetLink、停止 HUD helper，確認沒有在編譯或更新。雙擊 **05-Cleanup.command** 預覽每項路徑和估計占用量。按 Enter 取消。只有輸入大寫 `CLEAN` 才會永久刪除列出的項目，不經垃圾桶。也可在解壓目錄執行 `bash 05-Cleanup.command --dry-run` 只查看。
+2. 手動清理只選取標準 `~/CarrotMacHUD/overlay-releases/update.*/candidate-jetlink` 內的 Swift .build、Xcode DerivedData、候選 Jetlink.app、編譯用 Python 與下載目錄，以及符合格式的舊 App 備份。保留歷史原始碼與其他檔案。APFS 共享區塊與快照會影響實際釋放量。
+3. 以後雙擊新版 **03-Update.command**。本版設定 5 GiB 為更新前的最低可用空間，實際用量依 Xcode、依賴和版本而異。App 與 HUD 都成功後才自動清掉本次建立的工作目錄。編譯或安裝失敗時保留該目錄，並在 `~/CarrotMacHUD/update/last-failure.log` 留下最近一次失敗輸出的最後 512 KiB。分享前請檢查本機路徑和個人資料。
+4. 備份依時間戳保留最近兩份可辨識的完整備份，另保護 `update/last-backup.json` 指定的還原目標。無法確認還原目標時保留全部備份。自動清理只處理新版標記的舊備份，先前未標記的備份由 05 預覽確認。**04-Rollback.command** 仍只還原最近指定的 App 與 helper。
+
 ## main：雙流光、可調加速度與 Carrot Web 整合（2026-12-07）
 
 [下載 main HUD 原始碼與更新工具 ZIP](https://github.com/FANHAOHSIANG/carrotMAC-HUD/archive/refs/heads/main.zip) · [HUD-only 更新與驗證範圍](docs/HUD_MAIN_INTEGRATION_20261207.zh-TW.md)

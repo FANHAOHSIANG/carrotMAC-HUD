@@ -58,6 +58,10 @@ def main():
         backup = base / 'backups' / datetime.now().strftime('%Y%m%d-%H%M%S-%f')
         install_pair(new_app, new_helper, app, helper, backup)
         (state / 'last-backup.json').write_text(json.dumps({'backup': str(backup), 'revision': versions['jetlink_revision']}))
+        try:
+            (backup / '.carrot-hud-backup').touch(exist_ok=False)
+        except OSError as exc:
+            print(f'無法標記備份，將保留供手動管理。{exc}')
         print(f'更新完成，舊版備份：{backup}\n之後直接開原本的修改版 Jetlink.app。')
         run('open', app.parent)
 
