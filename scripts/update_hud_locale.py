@@ -246,9 +246,22 @@ def _apply_hud_patches(carrot, patches, rollback):
     return bool(applied)
 
 
+def update_installed_display(root, carrot, patches, *, rollback=False, mac_vision=False):
+    """Run both display layers, in order, under the caller's existing locks."""
+    changed = apply_hud_patches(carrot, patches, rollback)
+    if mac_vision:
+        installer = root / 'MacVision/install.py'
+        dest = (carrot / RENDERER).parent
+        subprocess.run([sys.executable, str(installer), str(dest)], check=True)
+    return changed
+
+
 def main():
     parser = argparse.ArgumentParser(description='更新或還原 Mac HUD 繁中、P／R 檔與導航提醒畫面')
-    parser.add_argument('--rollback', action='store_true', help='還原 Mac HUD 畫面更新')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--rollback', action='store_true', help='還原 Mac HUD 畫面更新')
+    mode.add_argument('--mac-vision', action='store_true',
+                      help='同時安裝 Mac Vision 繪圖模組（含定速光流），不更新 JetLink App')
     args = parser.parse_args()
     if sys.platform != 'darwin':
         raise ValueError('請在 Mac 執行。')
@@ -282,10 +295,14 @@ def main():
             raise ValueError('請先退出 Jetlink App。')
         if process.returncode != 1:
             process.check_returncode()
-        changed = apply_hud_patches(carrot, patches, args.rollback)
+        changed = update_installed_display(root, carrot, patches, rollback=args.rollback,
+                                           mac_vision=args.mac_vision)
 
     if args.rollback:
         print('Mac HUD 畫面更新已還原。' if changed else 'Mac HUD 已是還原狀態。')
+    elif args.mac_vision:
+        print('Mac Vision 顯示模組已更新（含定速光流）；JetLink App 未變更。')
+        print('重新開啟原本的 JetLink App，保留既有 HUD 外觀及光效設定。')
     else:
         print('Mac HUD 繁中、P／R 檔與導航提醒畫面更新完成。' if changed else 'Mac HUD 已是最新畫面版本。')
         print('重新開啟原本的 Jetlink App，HUD 會跟隨 C4 的語言設定。')

@@ -4,9 +4,10 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from update_hud_locale import CLUSTER_LIMIT_PATCH, GEAR_PATCH, PARITY_PATCH, SOURCE_LABEL_PATCH, SAFETY_PARITY_PATCH, RENDERER, apply_hud_patches
+from update_hud_locale import CLUSTER_LIMIT_PATCH, GEAR_PATCH, PARITY_PATCH, SOURCE_LABEL_PATCH, SAFETY_PARITY_PATCH, RENDERER, apply_hud_patches, update_installed_display
 
 
 class HudDisplayUpdateTests(unittest.TestCase):
@@ -171,6 +172,49 @@ class HudDisplayUpdateTests(unittest.TestCase):
         self.assertTrue(apply_hud_patches(self.repo, patches, True))
         self.assertFalse(apply_hud_patches(self.repo, patches, True))
         self.assertEqual(self.renderer.read_text(), self.base)
+
+
+class MacVisionUpdateTests(unittest.TestCase):
+    def test_display_updates_install_mac_vision_only_when_requested(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            carrot = root / 'carrot'
+            calls = []
+            def locale(*args):
+                calls.append(('locale', args))
+                return False  # locale already installed: still install Vision
+            def vision(args, *, check):
+                calls.append(('vision', args))
+                self.assertTrue(check)
+            with patch('update_hud_locale.apply_hud_patches', side_effect=locale), \
+                    patch('update_hud_locale.subprocess.run', side_effect=vision):
+                update_installed_display(root, carrot, ())
+                self.assertEqual([kind for kind, _ in calls], ['locale'])
+                calls.clear()
+                update_installed_display(root, carrot, (), mac_vision=True)
+            self.assertEqual(calls, [
+                ('locale', (carrot, (), False)),
+                ('vision', [sys.executable, str(root / 'MacVision/install.py'),
+                            str((carrot / RENDERER).parent)]),
+            ])
+
+    def test_base_patch_failure_does_not_install_mac_vision(self):
+        with patch('update_hud_locale.apply_hud_patches', side_effect=ValueError), \
+                patch('update_hud_locale.subprocess.run') as install:
+            with self.assertRaises(ValueError):
+                update_installed_display(Path('/release'), Path('/carrot'), (), mac_vision=True)
+            install.assert_not_called()
+
+    def test_downloaded_command_passes_the_opt_in(self):
+        command = Path(__file__).resolve().parents[1] / 'Update-Mac-Vision.command'
+        with tempfile.TemporaryDirectory(prefix='HUD download ') as directory:
+            folder = Path(directory)
+            forwarded = folder / 'Update-HUD-Zh-TW.command'
+            forwarded.write_text('printf "%s\\n" "$@"\n')
+            entry = folder / command.name
+            entry.write_bytes(command.read_bytes())
+            completed = subprocess.run(['bash', str(entry)], check=True, capture_output=True, text=True)
+            self.assertEqual(completed.stdout.strip(), '--mac-vision')
 
 
 class GearRenderUpgradeTests(unittest.TestCase):
