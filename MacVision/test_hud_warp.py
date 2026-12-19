@@ -145,3 +145,44 @@ class WarpTests(unittest.TestCase):
                                                  for l,top,r,bottom in masks))
 
 if __name__=='__main__':unittest.main()
+
+
+class AllCruiseThemesTests(unittest.TestCase):
+    def test_every_theme_draws_only_cruise_on_supported_3d_panels(self):
+        import sys
+        from unittest.mock import Mock
+        import hud_style as style
+        import hud_ar_finish as finish
+
+        state = S(onroad=True, gear_valid=True, gear_text="D", camera_view_mode=0,
+                  surround_view_active=False, alert=None, speed_kph=60., accel_mps2=0.,
+                  road_edge_filter_active=True, live_brake_lamps=False, lane_change_phase="idle",
+                  hud_motion_received=12., hud_motion_deadline=12.24)
+        native = S(DESIGN_WIDTH=1920, DESIGN_HEIGHT=462, NAVI_LIVE_PANEL_X=1375,
+                   SIDE_GAUGE_LEFT_CENTER_X=910, SIDE_GAUGE_COLUMN_GAP=70, TPMS_STATUS_CENTER_X=1100)
+        mode = 0
+        renderer = S(screen_mode=0, width=1920, height=462, _panel_swap_active=lambda: False,
+                     _effective_screen_mode=lambda _: mode,
+                     _world_view_shift_x=lambda _: 200 if mode else 0,
+                     _side_gauge_offset_design_x=lambda _: 0.,
+                     _mac_reference_layout=lambda _: style.HUD_THEME != "original" and mode in (2, 7))
+        draw = Mock()
+        with patch.dict(sys.modules, {"cluster_renderer": native}), patch.object(finish, "draw_flow_stroke", draw), \
+                patch.object(style, "refresh_remote"), patch.dict(style.MOTION_OPTIONS, motion=True, level="medium"), \
+                patch.object(w, "WARP_ENABLED", True), patch.object(w, "REMOTE_WARP_STATUS", "local"):
+            for theme in style.THEMES:
+                for mode in (0, 2, 5, 7):
+                    with self.subTest(theme=theme, mode=mode), patch.object(style, "HUD_THEME", theme):
+                        draw.reset_mock()
+                        w.tick_renderer(renderer, state, 12.1)
+                        w.draw_cruise_background(None, renderer, state)
+                        self.assertEqual(renderer._mac_warp_gate.amount, 0.)
+                        self.assertGreater(renderer._mac_cruise_gate.amount, 0.)
+                        self.assertTrue(draw.called)
+                        for changes in (dict(left_signal=True), dict(alert=object()), dict(live_brake_lamps=True),
+                                        dict(hud_motion_deadline=12.08), dict(camera_view_mode=1)):
+                            blocked = S(**{**vars(state), **changes})
+                            draw.reset_mock()
+                            w.tick_renderer(renderer, blocked, 12.1)
+                            w.draw_cruise_background(None, renderer, blocked)
+                            draw.assert_not_called()

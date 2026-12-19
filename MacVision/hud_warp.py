@@ -309,10 +309,19 @@ def selected_streaks(cx, phase, amount, theme, level, night, navigation, *, styl
     return fn(cx, phase, amount, theme, level, night, navigation)
 
 
+def cruise_layout_supported(renderer, state):
+    # A plain 3D panel is a valid speed-flow canvas even when the theme
+    # intentionally has no Mac reference scene. Keep camera and swap vetoes.
+    # Native mode IDs: Default=0, System=2, Trip=5, Map Card/Nav Model=7.
+    return (state.camera_view_mode == 0 and not state.surround_view_active
+            and not renderer._panel_swap_active()
+            and renderer._effective_screen_mode(state) in (0, 2, 5, 7))
+
+
 def tick_renderer(renderer,s,now):
     from hud_style import refresh_remote
     refresh_remote(now)
-    from hud_style import HUD_THEME, MOTION_OPTIONS
+    from hud_style import HUD_THEME, MOTION_OPTIONS, THEMES as HUD_THEMES
     gate=getattr(renderer,'_mac_warp_gate',None)
     if gate is None or (gate.on_accel, gate.off_accel, gate.dwell_s) != WARP_THRESHOLDS:
         gate=renderer._mac_warp_gate=WarpGate()
@@ -335,11 +344,11 @@ def tick_renderer(renderer,s,now):
     renderer._mac_cruise_drawn=False
     renderer._mac_warp_drawn=False
     cruise.step(getattr(s,'speed_kph',None),now,received,
-                enabled=(renderer._mac_motion_safe and HUD_THEME in THEMES
+                enabled=(renderer._mac_motion_safe and HUD_THEME in HUD_THEMES
                          and MOTION_OPTIONS.get('level') in ('low','medium')
                          and MOTION_OPTIONS.get('motion') is True
                          and (not WARP_ENABLED or REMOTE_WARP_STATUS in ('local','web'))
-                         and renderer._mac_reference_layout(s)),context=context)
+                         and cruise_layout_supported(renderer,s)),context=context)
 
 
 def live_motion_times(source, car_state, now):
@@ -382,11 +391,12 @@ def ordinary_motion_enabled(renderer):
     return True
 
 
-def flow_layout(renderer,state):
+def flow_layout(renderer,state,*,cruise=False):
     from cluster_renderer import (DESIGN_WIDTH,DESIGN_HEIGHT,NAVI_LIVE_PANEL_X,
                                   SIDE_GAUGE_LEFT_CENTER_X,SIDE_GAUGE_COLUMN_GAP,TPMS_STATUS_CENTER_X)
     w,h=renderer.width,renderer.height
-    if min(w,h)<=0 or not renderer._mac_reference_layout(state):
+    supported = cruise_layout_supported(renderer, state) if cruise else renderer._mac_reference_layout(state)
+    if min(w,h)<=0 or not supported:
         return None
     shift=renderer._world_view_shift_x(state)
     # Reference layout excludes swapped panels; the underlying Mac hook
@@ -394,6 +404,8 @@ def flow_layout(renderer,state):
     mode=renderer._effective_screen_mode(state)
     # Both supported names (MAP_CARD/NAV_MODEL) use the existing mode ID 7.
     gauge_offset=230. if mode==7 else 0.
+    if cruise and not renderer._mac_reference_layout(state):
+        gauge_offset=renderer._side_gauge_offset_design_x(mode)
     cx=.5-shift/w
     sx,sy=w/DESIGN_WIDTH,h/DESIGN_HEIGHT
     center=cx*DESIGN_WIDTH
@@ -423,11 +435,12 @@ def draw_cruise_background(rl,renderer,state):
     gate=getattr(renderer,'_mac_cruise_gate',None)
     if gate is None or not gate.amount or warp_in_progress(renderer):
         return
-    layout=flow_layout(renderer,state)
+    layout=flow_layout(renderer,state,cruise=True)
     if layout is None:
         return
     w,h,cx,right,boxes=layout
-    lines=mask_segments(cruise_streaks(cx,gate.phase,gate.amount,FRAMES[HUD_THEME][2],
+    accent = FRAMES[HUD_THEME][2] if HUD_THEME in FRAMES else (154, 188, 211)
+    lines=mask_segments(cruise_streaks(cx,gate.phase,gate.amount,accent,
                         MOTION_OPTIONS.get('night',True),right,
                         MOTION_OPTIONS['level']),boxes,w,h)
     renderer._mac_cruise_drawn=bool(lines)
