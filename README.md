@@ -1,5 +1,11 @@
 # carrotMAC-HUD
 
+## 轉向來源顯示測試
+
+搭配支援轉向來源的 C4 1221 測試分支。已安裝 CarrotMacHUD 的 Mac 請在停車時退出 Jetlink 和 HUD helper，解壓此分支的完整 ZIP，執行同一資料夾的 `Update-HUD-Zh-TW.command`，再開啟 Jetlink。後續若用 main 工具包完整更新，請確認該版也包含這項顯示。
+
+行駛畫面會顯示 C4 選用的轉向目標來源。綠色 PX 代表 Parallax，紫色 V1.5 代表客製彎道置中，藍色 MODEL 代表一般模型，黃色 LANE 代表車道線。OFF 代表 C4 明確回報停用，-- 代表無法確認來源。檢查 C4 事件至送出、Mac 收到至繪製的時間，合計超過 200 毫秒就清除來源。兩台裝置的時鐘獨立，這項檢查不含 USB 傳輸時間。停車檔、倒車檔、離線待機畫面及警示期間隱藏標籤。標籤只供觀察，無法確認方向盤實際施力。
+
 ## 更新與清理 Mac 空間
 
 下載並解壓 [main 工具包](https://github.com/FANHAOHSIANG/carrotMAC-HUD/archive/refs/heads/main.zip)，保留整個目錄。請用新版入口，舊版 03 不會自動取得新版入口本身。只清理舊暫存不必先更新 App。
