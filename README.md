@@ -1,5 +1,14 @@
 # carrotMAC-HUD
 
+## Mac mini M4 的 Parallax V4.2.2 測試入口
+
+這個分支提供獨立的 `06-Parallax-Mac.command`，搭配 [C4 測試版 9d573d801](https://github.com/FANHAOHSIANG/openpilot-carrot/commit/9d573d801396f8d67d65260eefc43bd25788de35)。保留原本的 JetLink v0.11.2 與 HUD。執行 03 更新不會安裝或啟用 PX。
+
+1. 準備 Apple Silicon Mac、原生 arm64 Python 3.12、Git 和 Xcode 命令列工具。先拔除 C4，雙擊 **06-Parallax-Mac.command**。也可在解壓目錄執行 `bash 06-Parallax-Mac.command`。
+2. 每次啟動會下載固定版本的程式，在暫存環境裝入依賴並編譯模型。第一次另下載約 766 MB 的模型，驗證後保存在 `~/Library/Caches/CarrotMacPX`。已有相同模型時可執行 `bash 06-Parallax-Mac.command "/完整路徑/big_driving_supercombo.onnx"`。不會更換原 App 的模型。
+3. 成功時會在家目錄新建 `Parallax-Mac.XXXXXXXX/report.json`。確認 `physical_mac_confirmed` 與 `reset_verified` 都是 true，`measured_frames` 為 40，`late_frames` 為 0。超時表示本機尚未達到每幀 50 ms 的測試目標。報告不含 USB 延遲或道路測試結果。
+4. [配對條件與隔離實驗台操作](https://github.com/FANHAOHSIANG/openpilot-carrot/blob/9d573d801396f8d67d65260eefc43bd25788de35/tools/jetlink/research/MAC_PX_USB.zh-TW.md)。USB 測試只限與車輛完全斷開的實驗台，必須退出原 JetLink App，專用主機無法同時傳送 HUD。此版無實車驗收，請勿接車上路。
+
 ## 更新與清理 Mac 空間
 
 下載並解壓 [main 工具包](https://github.com/FANHAOHSIANG/carrotMAC-HUD/archive/refs/heads/main.zip)，保留整個目錄。請用新版入口，舊版 03 不會自動取得新版入口本身。只清理舊暫存不必先更新 App。
