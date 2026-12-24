@@ -1,5 +1,13 @@
 # carrotMAC-HUD
 
+## Springbock NOO v8 離線測試
+
+此分支新增 **07-Springbock-NOO-v8.command**，使用[固定的 NOO 測試程式](https://github.com/FANHAOHSIANG/openpilot-carrot/blob/3bd22e8bb3a0ca3b30bb6bc8b0ac18b321ac294c/tools/jetlink/research/MAC_NOO_V8.zh-TW.md)。配套程式基於 1221 的 Parallax V4.2.2。缺少原版轉向與路緣 ONNX 時只能檢查導航封包，無法啟用 NOO v8。此工具不連接 C4，也不取代 06、原有 HUD 或 JetLink。
+
+1. 使用 Apple Silicon Mac、原生 arm64 Python 3.12、Git 與 Xcode 命令列工具。雙擊 07，或在解壓目錄執行 `bash 07-Springbock-NOO-v8.command`。會下載固定程式與 NumPy，使用合成地圖測試 5 種情況。報告保存在 `~/Springbock-NOO-v8.XXXXXXXX/report.json`。當 `heads_executed` 為 false，代表尚未進行模型推論。
+2. 僅在取得可信來源的 `turn.onnx`、`curb.onnx` 和 `sha256.json` 後，才使用 `bash 07-Springbock-NOO-v8.command "/完整路徑/模型資料夾"`。可另加第二個參數指定已有的主模型，否則會使用已驗證的快取或下載約 766 MB 的主模型。詳細格式見上方連結。
+3. 兩個模型的原始檔未包含於工具包。Jetson 的 .plan 格式不相容。即使完整執行，仍需與 Jetson 實際輸出對照，且未驗證實車。請勿用於行車。
+
 ## Mac mini M4 的 Parallax V4.2.2 測試入口
 
 這個分支提供獨立的 `06-Parallax-Mac.command`，搭配 [C4 測試版 9d573d801](https://github.com/FANHAOHSIANG/openpilot-carrot/commit/9d573d801396f8d67d65260eefc43bd25788de35)。保留原本的 JetLink v0.11.2 與 HUD。執行 03 更新不會安裝或啟用 PX。
