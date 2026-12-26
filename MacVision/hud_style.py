@@ -18,8 +18,9 @@ PALETTES = {
 LEGACY_THEMES = ("original", *PALETTES)
 NEW_THEMES = ("premium", "technology", "clarity", "fusion")
 THEMES = LEGACY_THEMES + NEW_THEMES
+STYLE_CHOICES = THEMES + ("ar_lab",)
 THEME_NAMES = ("現行原版", "科技 AR", "原廠風", "極簡", "類 Tesla", "類 BMW", "類 Hyundai",
-               "原廠高級感", "科技感", "資訊清楚", "綜合版")
+               "原廠高級感", "科技感", "資訊清楚", "綜合版", "AR HUD Lab")
 PANEL_MODES = ("legacy", "auto", "monitor", "navigation")
 # Radius, border width, non-semantic accent, speed text scale.
 FRAMES = {
@@ -523,7 +524,7 @@ def read_config():
 
 def theme_choice(data):
     choice = data.get("hud_theme")
-    return choice if isinstance(choice, str) and choice in THEMES else "original"
+    return choice if isinstance(choice, str) and choice in STYLE_CHOICES else "original"
 
 def apply_palette(base, dark_base, choice):
     if choice not in PALETTES:
@@ -551,7 +552,9 @@ MOTION_OPTIONS = dict(level=_motion.get("motion_level","off"),
                       turn=_motion.get("motion_turn",True) is True,
                       hazard=_motion.get("motion_hazard",True) is True,
                       night=_motion.get("motion_night",True) is True)
-HUD_THEME = theme_choice(read_config())
+HUD_SELECTION = theme_choice(read_config())
+# Lab shares the AR instrument palette, with an independent live model layer.
+HUD_THEME = "ar" if HUD_SELECTION == "ar_lab" else HUD_SELECTION
 HUD_PANEL = panel_choice(read_config())
 PHOTO_ENABLED = read_config().get('hyundai_background') is True
 PHOTO_OPACITY = background_opacity(read_config())
@@ -559,7 +562,7 @@ PHOTO_OPACITY = background_opacity(read_config())
 
 # Existing JetLink read-only display snapshot. No C4 writes, new network
 # listener or model-control messages. Zero in a web setting means local.
-_REMOTE_LOCAL = (HUD_THEME, HUD_PANEL, PHOTO_ENABLED, PHOTO_OPACITY)
+_REMOTE_LOCAL = (HUD_SELECTION, HUD_PANEL, PHOTO_ENABLED, PHOTO_OPACITY)
 _REMOTE_MOTION_LOCAL = dict(MOTION_OPTIONS)
 _remote_next = 0.
 
@@ -580,7 +583,7 @@ def remote_appearance(values, local):
             return fallback
         return options[n-1] if 1<=n<=len(options) else fallback
     theme,panel,photo,opacity=local
-    selected=choice("ClusterMacHudStyle",THEMES,theme)
+    selected=choice("ClusterMacHudStyle",STYLE_CHOICES,theme)
     default_panel=("auto" if theme=="original" and selected!="original" and panel=="legacy"
                    else panel)
     return (selected,choice("ClusterMacHudPanel",PANEL_MODES,default_panel),
@@ -630,7 +633,7 @@ def remote_warp(values, local):
 
 def refresh_remote(now=None):
     """Apply a complete fresh snapshot at a display-only polling boundary."""
-    global _remote_next, HUD_THEME, HUD_PANEL, PHOTO_ENABLED, PHOTO_OPACITY
+    global _remote_next, HUD_SELECTION, HUD_THEME, HUD_PANEL, PHOTO_ENABLED, PHOTO_OPACITY
     import sys,time
     if now is None:
         now=time.monotonic()
@@ -655,7 +658,8 @@ def refresh_remote(now=None):
             return
         # Do not flicker or blank the UI on a USB disconnect. Retain the last
         # settings until the next fresh settings packet; old hosts use local.
-        HUD_THEME,HUD_PANEL,PHOTO_ENABLED,PHOTO_OPACITY=remote_appearance(settings,_REMOTE_LOCAL)
+        HUD_SELECTION,HUD_PANEL,PHOTO_ENABLED,PHOTO_OPACITY=remote_appearance(settings,_REMOTE_LOCAL)
+        HUD_THEME = "ar" if HUD_SELECTION == "ar_lab" else HUD_SELECTION
         MOTION_OPTIONS.update(remote_motion(settings,_REMOTE_MOTION_LOCAL))
         warp = sys.modules.get("hud_warp")
         if warp is not None and hasattr(warp, "apply_remote_settings"):
@@ -682,12 +686,12 @@ if __name__ == "__main__":
     number = select("車模  1 原廠像素  2 夜間黑鑽  3 大燈號", ("1", "2", "3"), str(STYLES.index(STYLE) + 1))
     arrows = select("懸浮方向箭頭  1 顯示  0 隱藏", ("0", "1"), str(int(SHOW_ARROWS)))
     limit = select("速限圓牌  1 顯示  0 隱藏", ("0", "1"), str(int(SHOW_LIMIT)))
-    theme = select("HUD 風格  " + "  ".join(f"{i+1} {name}" for i,name in enumerate(THEME_NAMES)), tuple(str(n) for n in range(1, len(THEMES)+1)), str(THEMES.index(HUD_THEME) + 1))
-    panel = select("右側資訊  1 沿用原版  2 自動  3 固定監控  4 固定導航", ("1","2","3","4"), str(PANEL_MODES.index(HUD_PANEL)+1) if HUD_THEME == THEMES[int(theme)-1] else ("1" if int(theme)==1 else "2"))
+    theme = select("HUD 風格  " + "  ".join(f"{i+1} {name}" for i,name in enumerate(THEME_NAMES)), tuple(str(n) for n in range(1, len(STYLE_CHOICES)+1)), str(STYLE_CHOICES.index(HUD_SELECTION) + 1))
+    panel = select("右側資訊  1 沿用原版  2 自動  3 固定監控  4 固定導航", ("1","2","3","4"), str(PANEL_MODES.index(HUD_PANEL)+1) if HUD_SELECTION == STYLE_CHOICES[int(theme)-1] else ("1" if int(theme)==1 else "2"))
     CONFIG.parent.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile("w", dir=CONFIG.parent, delete=False) as output:
         data = read_config()
-        data.update(style=STYLES[int(number)-1], arrows=arrows=="1", limit=limit=="1", hud_theme=THEMES[int(theme)-1], hud_panel=PANEL_MODES[int(panel)-1])
+        data.update(style=STYLES[int(number)-1], arrows=arrows=="1", limit=limit=="1", hud_theme=STYLE_CHOICES[int(theme)-1], hud_panel=PANEL_MODES[int(panel)-1])
         json.dump(data, output)
     Path(output.name).replace(CONFIG)
     print("已儲存，下次開啟 Jetlink／HUD helper 生效。")
