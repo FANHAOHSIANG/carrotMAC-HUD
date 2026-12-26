@@ -46,28 +46,12 @@ jobs:
           unzip -tq "$apk"
           bt=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           "$bt" verify --print-certs "$apk" | tee signer.txt
-          grep -Ei '^(Signer #1|V2 Signer:) certificate SHA-256 digest: 0390a1904817b27a99ecf3f29044bb8c522337530007df180e976f45787505f7
+          grep -Ei '^(Signer #1|V2 Signer:) certificate SHA-256 digest: 0390a1904817b27a99ecf3f29044bb8c522337530007df180e976f45787505f7$' signer.txt
           "$(dirname "$bt")/aapt" dump badging "$apk" > badging.txt
           head -1 badging.txt
           for field in "name='com.carrot.amapnavi.community'" "versionCode='75'" "versionName='1.5.27'"; do
             grep '^package:' badging.txt | grep -F "$field"
           done
-          sha256sum "$apk" | tee "$apk.sha256"
-      - name: Publish standalone prerelease and verify attachment
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          tag=amapnavi-sr-v1.5.27
-          apk=AmapNavi-SR-V1.5.27.apk
-          if gh release view "$tag" >/dev/null 2>&1; then exit 0; fi
-          gh release create "$tag" "$apk" "$apk.sha256" --target 22214efb941cbc195e95424d77ed8fba778cb6de --prerelease --latest=false --title 'AmapNavi SR v1.5.27 · Android APK (Build 75)' --notes "作者 [yuzucheng/amapnavi-sr](https://github.com/yuzucheng/amapnavi-sr) 的 [Android 原版 APK](https://carkeyai.cn/srv/amapnavi/$apk)，需自行設定高德 Key。僅供 Android 安裝，與 Mac HUD 更新分開。未驗證 C4 實機相容性。"
-          gh release view "$tag" --json assets,isPrerelease,url | tee release.json
-          jq -e --arg apk "$apk" '.isPrerelease and any(.assets[]; .name == $apk and .size == 253933446 and .state == "uploaded")' release.json
- signer.txt
-          "$(dirname "$bt")/aapt" dump badging "$apk" > badging.txt
-          grep -F "package: name='com.carrot.amapnavi.community' versionCode='75' versionName='1.5.27'" badging.txt
           sha256sum "$apk" | tee "$apk.sha256"
       - name: Publish standalone prerelease and verify attachment
         env:
