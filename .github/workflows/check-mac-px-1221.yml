@@ -1,0 +1,68 @@
+name: 1221 Mac Parallax package and CoreML
+on:
+  push:
+    branches: [test/c4-hud-upstream-candidate-20261221]
+    paths:
+      - '06-Parallax-Mac.command'
+      - '.github/workflows/check-mac-px-1221.yml'
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Check the exact launcher source, weights and cruise outputs
+        run: |
+          set -euo pipefail
+          launcher=06-Parallax-Mac.command
+          test -x "$launcher"
+          bash -n "$launcher"
+          rev=$(sed -n "s/^rev='\\([0-9a-f]\\{40\\}\\)'/\\1/p" "$launcher")
+          test -n "$rev"
+          export DIGEST=$(sed -n "s/^digest='\\([0-9a-f]\\{64\\}\\)'/\\1/p" "$launcher")
+          git init -q px
+          git -C px remote add origin https://github.com/FANHAOHSIANG/openpilot-carrot.git
+          git -C px sparse-checkout init --no-cone
+          awk '/^SPARSE$/{exit} copy{print} /<<.SPARSE./{copy=1}' "$launcher" | git -C px sparse-checkout set --no-cone --stdin
+          git -C px fetch --depth=1 --filter=blob:none origin "$rev"
+          git -C px checkout --detach "$rev"
+          test "$(git -C px rev-parse HEAD)" = "$rev"
+          python -m pip install numpy==2.5.5
+          cd px
+          OPENBLAS_NUM_THREADS=1 PYTHONPATH=tools/jetlink/research python - <<'PY'
+          import os
+          import numpy as np
+          import mac_px_host as h
+          spec = h.pinned_spec()
+          assert spec.sha256 == os.environ['DIGEST']
+          policy = h.px.HostPolicy(spec)
+          row = np.zeros(spec.output_nelem, np.float32)
+          for i in range(34):
+              mode = 1 if i < 32 else 2 if i == 32 else 0
+              sample = h.px.motion(mode, 13., 0., False, False, i, 20000000000 + i*50000000)
+              result = policy.reply(row, sample, np.array([1., 0.]))
+              if i >= 31:
+                  assert result[h.px.PREFIX] == mode
+                  if mode != 2:
+                      assert result[h.px.PREFIX + 2] == 0.
+          PY
+  coreml-offline:
+    needs: package
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Run the standalone launcher without USB or vehicle input
+        run: PYTHON312="$(command -v python)" bash 06-Parallax-Mac.command

@@ -1,5 +1,13 @@
 # carrotMAC-HUD
 
+## 1221 測試版的 Parallax V4.2.2 和 Carrot 巡航
+
+[下載 1221 工具包](https://github.com/FANHAOHSIANG/carrotMAC-HUD/archive/refs/heads/test/c4-hud-upstream-candidate-20261221.zip) · [C4 對應版本與台架條件](https://github.com/FANHAOHSIANG/openpilot-carrot/blob/58a6ab3dc4d32102cb4a6641c771fc0ec9a885c0/tools/jetlink/research/MAC_PX_USB.zh-TW.md)
+
+先拔除 C4，在 Apple Silicon Mac 安裝原生 Python 3.12 和 Git，再雙擊 `06-Parallax-Mac.command`。首次會下載約 766 MB 的 ONNX，核對版本後用 CoreML 測試 81 幀。結果存入家目錄 `Parallax-Mac.*/report.json`。縱向和混合各計時 20 幀，另測退出與重設。自動模式由 C4 依路段選擇輸出。
+
+這是獨立的推論程式。原有 `03-Update.command` 不會啟動它。USB 模式只供與車輛完全斷開的台架，需先退出 JetLink App，期間無法共用原本的 USB Mac HUD。一般 HUD 與 Mac Vision 仍用原本方式啟動。單機測試通過也不能證明實車巡航可用。
+
 ## 更新與清理 Mac 空間
 
 下載並解壓 [main 工具包](https://github.com/FANHAOHSIANG/carrotMAC-HUD/archive/refs/heads/main.zip)，保留整個目錄。請用新版入口，舊版 03 不會自動取得新版入口本身。只清理舊暫存不必先更新 App。
