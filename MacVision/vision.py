@@ -41,6 +41,10 @@ def packet_frame(data, wall_now, *, with_return=False, auxiliary=None):
     receipt_age = wall_now - received
     if not (0 <= receipt_age < .5 and 0 <= age < .4):
         return None
+    if auxiliary is not None:
+        auxiliary["px_usb"] = packet.get("px_usb")
+        params = packet.get("params")
+        auxiliary["px_requested"] = isinstance(params, dict) and params.get("ClusterMacPxApp") == "MQ=="
     item = key, received - age, base64.b64decode(frame["jpeg"], validate=True)
     if auxiliary is not None and key == low_key and key[2] == "capture":
         from formosa import wide_frame
@@ -203,6 +207,8 @@ def main():
     import torch
     import sys
     from vision_options import WebSettings
+    from px_budget import VisionBudget
+    budget = VisionBudget()
     web = WebSettings()
     cfg = settings()
     if args.video:
@@ -287,6 +293,14 @@ def main():
                     if item[0] == last_key:
                         time.sleep(.015)
                         continue
+                    now = time.monotonic()
+                    budget.update(auxiliary.get("px_usb"), now, auxiliary.get("px_requested"))
+                    schedule = budget.admit(now, bool(vehicle and cfg["dual"] and auxiliary.get("pair")),
+                                            bool(occupancy and auxiliary.get("lens")))
+                    if schedule is None:
+                        time.sleep(.02)
+                        continue
+                    run_wide, run_surface = schedule
                     last_key, stamp, jpeg, reply = item
                     image = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
                 except (KeyError, ValueError, struct.error, OSError, TypeError, AttributeError) as exc:
@@ -321,7 +335,7 @@ def main():
                 extra = dict(mac=cfg["mac"], c4=cfg["c4"], wide=[], surface="")
                 geometry, pair = auxiliary.get("lens", {}), auxiliary.get("pair")
                 dual = "off" if not cfg["dual"] else "waiting"
-                if vehicle and cfg["dual"] and pair and 0 <= time.time()-stamp < .42:
+                if run_wide and vehicle and cfg["dual"] and pair and 0 <= time.time()-stamp < .42:
                     try:
                         wide = cv2.imdecode(np.frombuffer(pair[0], np.uint8), cv2.IMREAD_COLOR)
                         if wide is not None:
@@ -331,7 +345,7 @@ def main():
                     except Exception as exc:
                         dual = f"skipped {type(exc).__name__}"
                 occ = "off" if occupancy is None else "waiting"
-                if occupancy is not None and geometry and 0 <= time.time()-stamp < .38:
+                if run_surface and occupancy is not None and geometry and 0 <= time.time()-stamp < .38:
                     try:
                         extra["surface"] = occupancy.run(image,geometry["road"])
                         occ = "surface" if extra["surface"] else "no hits"
@@ -346,7 +360,8 @@ def main():
                           f"，車人 {(after_vehicle-start)*1000:.0f} / 錐 {(after_cone-after_vehicle)*1000:.0f}"
                           f" / 斑馬線與後處理 {(time.perf_counter()-after_cone)*1000:.0f} ms"
                           "，物件 " + (", ".join(o[0] for o in objects) or "0"))
-                status += f" | YOLO={device} dual={dual} occupancy={occ}"
+                status += f" | YOLO={device} dual={dual} occupancy={occ} PX-load={budget.level}"
+                budget.record(CACHE, vehicle is not None, dual.startswith("paired "), occ in ("surface", "no hits"))
                 publish_results(CACHE, last_key, stamp, objects, frame_objects + crosswalks,
                                 reply if cfg["c4"] else None, extra)
                 if preview:

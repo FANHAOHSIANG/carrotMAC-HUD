@@ -5,7 +5,7 @@ umask 077
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 unset PYTHONHOME PYTHONPATH
 export PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1 GIT_LFS_SKIP_SMUDGE=1 GIT_TERMINAL_PROMPT=0
-rev='df59cee18577d7850e9ba8e7b969c34d69439bfc'
+rev='fe4706ec3db6e330efe2347343fbd23d42f58c90'
 digest='74830595ed4276e9b897b3a38bb214f93fa58e684e1d1ccd3ee47241813e8be9'
 repo='https://github.com/FANHAOHSIANG/openpilot-carrot.git'
 url='https://upload.shind0.synology.me/models/carrot-parallax-v35-74830595ed4276e9/big_driving_supercombo.onnx'
@@ -104,7 +104,7 @@ if [[ "$app" == 1 ]]; then
   exec "$py" "$src/tools/jetlink/research/mac_px_app_worker.py" "$model" "$out/report.json" <&9 9<&-
 fi
 out="$(mktemp -d "$HOME/Parallax-Mac.XXXXXXXX")"
-echo "開始編譯並測試 81 幀，包含巡航縱向、混合、退出和重設。通過後的統計報告會放在 $out/report.json"
+echo "開始編譯，循序與並行各測試 81 幀，包含巡航縱向、混合、退出和重設。通過後的統計報告會放在 $out/report.json"
 set -- --model "$model" --report "$out/report.json"
 if [[ "$usb" == 1 ]]; then
   set -- "$@" --usb-bench
@@ -114,6 +114,7 @@ fi
 import json, sys
 with open(sys.argv[1]) as stream:
     data = json.load(stream)
+print("選用並行" if data.get("policy_overlap") else "選用循序")
 print(f"縱向 {data['mode1_frames']} 幀，混合 {data['mode2_frames']} 幀。")
 print(f"本機耗時中位數 {data['median_ms']:.1f} ms，最高 {data['max_ms']:.1f} ms，逾時 {data['late_frames']} 幀。")
 if data['late_frames'] or not data['machine']['physical_mac_confirmed']:

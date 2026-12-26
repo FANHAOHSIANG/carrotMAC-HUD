@@ -39,6 +39,7 @@ jobs:
           git -C px checkout --detach "$rev"
           test "$(git -C px rev-parse HEAD)" = "$rev"
           python -m pip install numpy==2.5.5
+          python -m pip install pillow
           cd px
           OPENBLAS_NUM_THREADS=1 PYTHONPATH=tools/jetlink/research python - <<'PY'
           import os
@@ -57,6 +58,9 @@ jobs:
                   if mode != 2:
                       assert result[h.px.PREFIX + 2] == 0.
           PY
+          git sparse-checkout add '/openpilot/selfdrive/carrot/mac_scene.py' '/openpilot/selfdrive/carrot/scene_cells.py' '/tools/jetlink/hud_protocol.py'
+          cd ..
+          MAC_SCENE_PAIRED=1 CARROT_HUD_DIR="$RUNNER_TEMP/test-display" PYTHONPATH="$PWD/px" python -m unittest discover -s MacVision
   swift-app:
     runs-on: macos-15
     timeout-minutes: 35

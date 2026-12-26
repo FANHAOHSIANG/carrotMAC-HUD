@@ -1,6 +1,7 @@
 """Pure presentation palette contract; no vehicle or graphical runtime."""
 from dataclasses import dataclass
 import unittest
+from unittest.mock import patch
 from hud_style import THEMES, PALETTES, theme_choice, apply_palette, choose_panel, panel_choice, valid_route, fresh, frame_style, speed_scale, sanitized_navigation, transition, speed_positions, monitor_columns, map_layout, scene_art, road_fade_ranges, compact_route_box, ambient_color, surface_vertex_color, scene_center_shift, road_material_spec, material_vertex, card_spec, ribbon_bands, ribbon_color, reference_scene, reference_speed, reference_card, path_art_opacity, guide_art, arrow_spans, ar_grid_segments, visible_arrow_spans, photo_box, background_opacity, remote_appearance, ar_outline_allowed
 from types import SimpleNamespace as N
 
@@ -17,6 +18,8 @@ class Theme:
     lane_marking_border: tuple = (3,6,10,205)
     road_edge_backing: tuple = (4,8,12,196)
     path_shadow: tuple = (0,0,0,110)
+    path_highlight: tuple = (0,0,0)
+    model_vehicle: tuple = (0,0,0)
     path_body: tuple = (48,146,255,230)
     text: tuple = (238,242,247)
     primary_vehicle: tuple = (92,112,134)
@@ -33,6 +36,15 @@ class PaletteTests(unittest.TestCase):
         self.assertEqual(len(THEMES),11)
         self.assertEqual(len(set(PALETTES.values())),10)
         for name in PALETTES:
+            if name == "tesla":
+                light = Theme(text=(20,30,40))
+                with patch.dict("sys.modules", cluster_config=N(LIGHT_CLUSTER_THEME=light)):
+                    result = apply_palette(dark,dark,name)
+                self.assertEqual(result.text, light.text)
+                self.assertEqual(result.path_body, (47,129,222,218))
+                self.assertEqual(result.primary_vehicle, (42,58,74))
+                self.assertEqual(theme_choice({"hud_theme":name}),name)
+                continue
             result = apply_palette(dark,dark,name)
             self.assertEqual(result.path_body,dark.path_body)
             self.assertEqual(result.text,dark.text)
@@ -161,7 +173,10 @@ class PanelTests(unittest.TestCase):
             y,z,ty,tz,fov,width=reference_scene(t)
             self.assertLess(y,0.)
             self.assertGreater(ty,0.)
-            self.assertTrue(3.5<z<6. and 29.<fov<35. and 1.<width<2.5)
+            if t == "tesla":
+                self.assertEqual((y,z,ty,tz,fov,width), (-11.2,5.7,21.,-.2,35.,2.05))
+            else:
+                self.assertTrue(3.5<z<6. and 29.<fov<35. and 1.<width<2.5)
             sx,sy,cx,cy,lx,ly=reference_speed(t)
             self.assertTrue(80<sx<180 and 190<sy<240 and 290<cy<340 and 270<lx<340)
             w,h=reference_card(t)
