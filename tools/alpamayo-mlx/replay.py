@@ -133,6 +133,7 @@ def main():
     p.add_argument("--samples", type=Path)
     p.add_argument("--load-only", action="store_true", help="Strictly load and evaluate weights, without any camera or trajectory input")
     p.add_argument("--synthetic-smoke", action="store_true", help="Offline non-road tensor/API check; no trajectory values exported")
+    p.add_argument("--rolling-audit", action="store_true")
     p.add_argument("--profile-stages", action="store_true")
     p.add_argument("--prefill-step-size", type=int, choices=[256,512,1024,2048], default=512)
     p.add_argument("--repeat-cache-probe", action="store_true")
@@ -149,6 +150,9 @@ def main():
     if not 1 <= a.max_samples <= 60: p.error("max-samples must be 1..60")
     if sum((a.load_only, a.synthetic_smoke, a.samples is not None)) != 1:
         p.error("Choose exactly one of --load-only, --synthetic-smoke or --samples")
+    if a.rolling_audit and (not a.synthetic_smoke or not a.lat2v or a.precision != "bf16" or
+                            a.repeat_cache_probe or a.synthetic_speculative_probe or a.profile_stages or a.prefill_step_size != 512):
+        p.error("Rolling audit requires isolated BF16 Lat2V synthetic inputs")
     if a.synthetic_smoke and not a.lat2v:
         p.error("--synthetic-smoke requires --lat2v")
     if a.prefill_step_size != 512 and not a.synthetic_smoke:
@@ -191,6 +195,11 @@ def main():
     load_ms = (time.perf_counter()-t)*1000
     if not hasattr(model,"prepare_driving_inputs") or not hasattr(model,"sample_trajectories"):
         raise RuntimeError("Incompatible MLX-VLA model")
+    if a.rolling_audit:
+        from rolling_audit import run
+        run(model, processor, mx, synthetic_input, sampler_options, result_xyz, offline_guard, a.output,
+            dict(model=model_id, revision=revision, mlx_source=MLX_REV, load_ms=load_ms))
+        return
     if a.load_only:
         summary = dict(model=model_id, revision=revision, mlx_source=MLX_REV,
             status="weights_loaded", strict_load=True, load_ms=round(load_ms,2),

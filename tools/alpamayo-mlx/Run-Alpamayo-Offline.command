@@ -17,7 +17,11 @@ if [[ "${1:-}" == --final-audit ]]; then
 fi
 if [[ $# -gt 1 ]]; then echo "Usage: $0 [--load-only|--synthetic-smoke|--benchmark-precision|--profile-lat2v|--benchmark-prefill|segment]"; exit 2; fi
 if [[ $# -gt 0 ]]; then segment="$1"; fi
-if [[ "$segment" == --feasibility-closeout ]]; then
+if [[ "$segment" == --rolling-audit ]]; then
+  mode=--rolling-audit
+  segment=""
+  echo "比較非道路滑動影像的快取及推測解碼誤差"
+elif [[ "$segment" == --feasibility-closeout ]]; then
   mode=--feasibility-closeout
   segment=""
   echo "最後一輪離線可行性診斷（合成資料）"
@@ -96,6 +100,11 @@ if [[ -n "${LAT2V_AUDIT_REPLAY_OUTPUT:-}" && -n "$segment" ]]; then
   mkdir "$run"
 else
   run="$(mktemp -d "$base/run.XXXXXX")"
+fi
+if [[ "$mode" == --rolling-audit ]]; then
+  "$py" tools/alpamayo-mlx/replay.py --offline-bench --lat2v --synthetic-smoke --rolling-audit --output "$run/rolling"
+  open "$run/rolling"
+  exit 0
 fi
 if [[ "$mode" == --feasibility-closeout ]]; then
   if "$py" tools/alpamayo-mlx/feasibility_closeout.py --output "$run/closeout"; then
