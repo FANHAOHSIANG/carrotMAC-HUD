@@ -8,14 +8,40 @@ permissions:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 80
     steps:
       - name: Fetch and verify upstream APK
         shell: bash
         run: |
           set -euo pipefail
           apk=AmapNavi-SR-V1.5.27.apk
-          curl -fSL --silent --show-error --retry 3 --proto '=https' "https://carkeyai.cn/srv/amapnavi/$apk" -o "$apk"
+          python3 -u - <<'PY'
+          import concurrent.futures, pathlib, subprocess, time
+          size = 253933446
+          chunk = 4 * 1024 * 1024
+          url = 'https://carkeyai.cn/srv/amapnavi/AmapNavi-SR-V1.5.27.apk'
+          def fetch(start):
+              file = pathlib.Path(f'part-{start}')
+              end = min(start + chunk, size) - 1
+              offset = start
+              for attempt in range(8):
+                  hdr = file.with_suffix('.hdr')
+                  tmp = file.with_suffix('.tmp')
+                  tmp.write_bytes(b'')
+                  subprocess.run(['curl','-fsSL','--proto','=https','--connect-timeout','20','--max-time','160','-D',str(hdr),'-r',f'{offset}-{end}',url,'-o',str(tmp)])
+                  if f'content-range: bytes {offset}-{end}/{size}' in hdr.read_text().lower() and 0 < tmp.stat().st_size <= end-offset+1:
+                      with file.open('ab') as out:
+                          out.write(tmp.read_bytes())
+                      offset += tmp.stat().st_size
+                      if offset == end+1:
+                          print('Verified range',start,end)
+                          return file
+                  time.sleep(attempt+1)
+              raise RuntimeError(f'Incomplete range {start}-{end}')
+          with concurrent.futures.ThreadPoolExecutor(6) as pool, open(url.split('/')[-1], 'wb') as apk:
+              for part in pool.map(fetch, range(0,size,chunk)):
+                  apk.write(part.read_bytes())
+          PY
           test "$(stat -c%s "$apk")" = 253933446
           unzip -tq "$apk"
           bt=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
@@ -32,6 +58,7 @@ jobs:
           set -euo pipefail
           tag=amapnavi-sr-v1.5.27
           apk=AmapNavi-SR-V1.5.27.apk
+          if gh release view "$tag" >/dev/null 2>&1; then exit 0; fi
           gh release create "$tag" "$apk" "$apk.sha256" --target 22214efb941cbc195e95424d77ed8fba778cb6de --prerelease --latest=false --title 'AmapNavi SR v1.5.27 · Android APK (Build 75)' --notes "作者 [yuzucheng/amapnavi-sr](https://github.com/yuzucheng/amapnavi-sr) 的 [Android 原版 APK](https://carkeyai.cn/srv/amapnavi/$apk)，需自行設定高德 Key。僅供 Android 安裝，與 Mac HUD 更新分開。未驗證 C4 實機相容性。"
           gh release view "$tag" --json assets,isPrerelease,url | tee release.json
           jq -e --arg apk "$apk" '.isPrerelease and any(.assets[]; .name == $apk and .size == 253933446 and .state == "uploaded")' release.json
