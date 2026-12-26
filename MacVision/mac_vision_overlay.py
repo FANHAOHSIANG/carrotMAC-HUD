@@ -1,5 +1,9 @@
 """Place fresh ROAD detections in the native raylib world."""
+import hmac
+import ipaddress
 import json
+import socket
+import struct
 import math
 import os
 import time
@@ -206,6 +210,38 @@ class VehicleMatches:
 _matches = VehicleMatches()
 
 
+_sent_stamp = None
+_PRIVATE = tuple(map(ipaddress.ip_network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
+
+
+def return_scene(stamp, points):
+    """One nonblocking LAN datagram per projected USB capture, never a camera image."""
+    global _sent_stamp
+    if stamp is None or stamp == _sent_stamp or not 0 <= time.time() - stamp < .75:
+        return False
+    _sent_stamp = stamp
+    try:
+        ticket, fid, (ip, (port, secret)) = json.loads(RESULT.with_name("vision-ticket.json").read_bytes())
+        if ticket != stamp or type(fid) is not int or type(port) is not int or not 1024 <= port <= 65535:
+            return False
+        address = ipaddress.IPv4Address(ip)
+        key = bytes.fromhex(secret)
+        if len(key) != 32 or not any(address in net for net in _PRIVATE):
+            return False
+        nearest = sorted(points, key=lambda p: p[2])[:16]
+        rows = [[kind, round(float(x), 3), round(float(y), 3)] for kind, x, y in nearest]
+        body = struct.pack("!I", fid) + json.dumps(rows, allow_nan=False, separators=(",", ":")).encode()
+        packet = body + hmac.digest(key, body, "sha256")
+        if len(packet) > 1200:
+            return False
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.setblocking(False)
+            sock.sendto(packet, (str(address), port))
+        return True
+    except (OSError, ValueError, TypeError, OverflowError, RecursionError, struct.error):
+        return False
+
+
 def draw(renderer, state, shift, _ego_y, native=()):
     global _scene_feedback
     begin_frame()
@@ -222,6 +258,8 @@ def draw(renderer, state, shift, _ego_y, native=()):
             drawn, reason = draw_world(renderer, state, shift, objects, stamp, native, drawn_bikes)
         except (ValueError, TypeError, AttributeError, IndexError, ZeroDivisionError) as error:
             reason = f"projection: {type(error).__name__}"
+    projected = renderer._mac_vision_scene_icons
+    return_scene(stamp, projected[1] if projected else ())
     _scene_feedback = (objects, drawn, reason)
     return drawn_bikes
 

@@ -24,7 +24,7 @@ def frame_identity(frame):
     return frame_id, source_time, "capture" if captured else "preview"
 
 
-def packet_frame(data, wall_now):
+def packet_frame(data, wall_now, *, with_return=False):
     received, = struct.unpack_from("<d", data)
     packet = json.loads(data[8:])
     cameras = packet["cameras"]
@@ -41,10 +41,16 @@ def packet_frame(data, wall_now):
     receipt_age = wall_now - received
     if not (0 <= receipt_age < .5 and 0 <= age < .4):
         return None
-    return key, received - age, base64.b64decode(frame["jpeg"], validate=True)
+    item = key, received - age, base64.b64decode(frame["jpeg"], validate=True)
+    if not with_return:
+        return item
+    reply = None
+    if key == low_key and key[2] == "capture" and packet.get("mac_scene_v1"):
+        reply = [packet.get("vehicle_network_address"), packet["mac_scene_v1"]]
+    return (*item, reply)
 
 
-def publish_results(cache, key, stamp, scene_objects, frame_objects):
+def publish_results(cache, key, stamp, scene_objects, frame_objects, reply=None):
     # Each file is independently complete. Older HUDs continue reading the
     # smoothed scene list. Camera-view HUDs match unsmoothed coordinates to
     # the C4 frame they actually displayed.
@@ -52,6 +58,14 @@ def publish_results(cache, key, stamp, scene_objects, frame_objects):
     packet = {"version": 2, "camera": "road", "frame_id": frame_id,
               "source_time": source_time, "time_kind": time_kind,
               "stamp": stamp, "objects": frame_objects}
+    if reply is not None:
+        # Publish the matching return ticket before the renderer sees the detection.
+        try:
+            tmp = cache / f"vision-ticket-{os.getpid()}.tmp"
+            tmp.write_text(json.dumps([stamp, frame_id, reply]))
+            tmp.replace(cache / "vision-ticket.json")
+        except OSError:
+            pass
     for name, value in (("vision", [stamp, scene_objects]), ("vision-frame", packet)):
         tmp = cache / f"{name}-{os.getpid()}.tmp"
         tmp.write_text(json.dumps(value))
@@ -211,7 +225,7 @@ def main():
                 stamp = video.get(cv2.CAP_PROP_POS_FRAMES) / (video.get(cv2.CAP_PROP_FPS) or 20.)
             else:
                 try:
-                    item = packet_frame((CACHE / "snapshot.packet").read_bytes(), time.time())
+                    item = packet_frame((CACHE / "snapshot.packet").read_bytes(), time.time(), with_return=True)
                     if not item:
                         time.sleep(.25 if args.background else .025)
                         status = "收到過期影格"
@@ -219,7 +233,7 @@ def main():
                     if item[0] == last_key:
                         time.sleep(.015)
                         continue
-                    last_key, stamp, jpeg = item
+                    last_key, stamp, jpeg, reply = item
                     image = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
                 except (KeyError, ValueError, struct.error, OSError, TypeError) as exc:
                     time.sleep(.25 if args.background else .025)
@@ -257,7 +271,7 @@ def main():
                           f"，車人 {(after_vehicle-start)*1000:.0f} / 錐 {(after_cone-after_vehicle)*1000:.0f}"
                           f" / 斑馬線與後處理 {(time.perf_counter()-after_cone)*1000:.0f} ms"
                           "，物件 " + (", ".join(o[0] for o in objects) or "0"))
-                publish_results(CACHE, last_key, stamp, objects, frame_objects + crosswalks)
+                publish_results(CACHE, last_key, stamp, objects, frame_objects + crosswalks, reply)
                 if preview:
                     preview.show(image, objects, stamp, fps)
     finally:
