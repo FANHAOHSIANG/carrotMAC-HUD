@@ -1,0 +1,250 @@
+diff --git a/JetlinkKit/Sources/JetlinkServer/CarrotPX.swift b/JetlinkKit/Sources/JetlinkServer/CarrotPX.swift
+new file mode 100644
+--- /dev/null
++++ b/JetlinkKit/Sources/JetlinkServer/CarrotPX.swift
+@@ -0,0 +1,136 @@
++#if os(macOS)
++import Darwin
++import Foundation
++import JetlinkKit
++
++/// One App owns USB. Only the five PX RPCs cross this private socket.
++/// HELLO retries may span USB reconnects during the local CoreML preflight.
++final class CarrotPX: @unchecked Sendable {
++  static let shared = CarrotPX()
++  static let capability = "carrot_mac_px_app_v1"
++  static let weights = "a2d28a0e936c8de01b6d3f56378ec3ac31a79638b6229abf8743269e46c067e4"
++  static let spec = "50f643820370cb61799f1c871b71ee3753ba517cc5e00a5813b1065a84cd2900"
++  enum Failure: Error { case unavailable, warming, invalid, expired, busy }
++  private let lock = NSLock()
++  private let launcher: URL
++  init(launcher: URL = FileManager.default.homeDirectoryForCurrentUser
++         .appendingPathComponent("CarrotMacHUD/px-1221/launcher.command")) {
++    self.launcher = launcher
++  }
++  deinit { stop() }
++  private var child: Process?
++  private var fd: Int32 = -1
++  private var ready = false
++  private var owner: UUID?
++  private var retryAt: TimeInterval = 0
++  private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
++
++  private func stop() {
++    if fd >= 0 { _ = Darwin.close(fd) }
++    fd = -1
++    ready = false
++    owner = nil
++    if let child, child.isRunning { child.terminate() }
++    child = nil
++  }
++
++  func release(_ id: UUID) {
++    lock.lock()
++    defer { lock.unlock() }
++    // Allow a warm reconnect. The next HELLO resets all recurrent state.
++    // The worker closes its socket after 90 seconds without a request.
++    if owner == id { owner = nil }
++  }
++
++  private func start() throws {
++    guard now >= retryAt else { throw Failure.unavailable }
++    retryAt = now + 10
++    guard FileManager.default.isExecutableFile(atPath: launcher.path) else { throw Failure.unavailable }
++    var pair = [Int32](repeating: -1, count: 2)
++    guard socketpair(AF_UNIX, SOCK_STREAM, 0, &pair) == 0 else { throw Failure.unavailable }
++    let input = FileHandle(fileDescriptor: pair[1], closeOnDealloc: true)
++    defer { try? input.close() }
++    fd = pair[0]
++    var one: Int32 = 1
++    var timeout = timeval(tv_sec: 0, tv_usec: 250000)
++    let length = socklen_t(MemoryLayout<timeval>.size)
++    guard fcntl(fd, F_SETFD, FD_CLOEXEC) == 0,
++          setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(4)) == 0,
++          setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, length) == 0,
++          setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, length) == 0 else { throw Failure.unavailable }
++    let task = Process()
++    task.executableURL = URL(fileURLWithPath: "/bin/bash")
++    task.arguments = [launcher.path, "--app-worker"]
++    task.standardInput = input
++    task.standardOutput = FileHandle.nullDevice
++    task.standardError = FileHandle.nullDevice
++    try task.run()
++    child = task
++  }
++
++  private func readExact(_ count: Int) throws -> Data {
++    var data = Data(count: count)
++    try data.withUnsafeMutableBytes { (buf: UnsafeMutableRawBufferPointer) in
++      var pos = 0
++      while pos < count {
++        let n = Darwin.read(fd, buf.baseAddress!.advanced(by: pos), count - pos)
++        if n < 0 && errno == EINTR { continue }
++        guard n > 0 else { throw Failure.unavailable }
++        pos += n
++      }
++    }
++    return data
++  }
++
++  private func writeAll(_ bytes: UnsafeRawBufferPointer) throws {
++    var pos = 0
++    while pos < bytes.count {
++      let n = Darwin.write(fd, bytes.baseAddress!.advanced(by: pos), bytes.count - pos)
++      if n < 0 && errno == EINTR { continue }
++      guard n > 0 else { throw Failure.unavailable }
++      pos += n
++    }
++  }
++
++  func exchange(_ message: Message, id: UUID) throws -> (Wire.Msg, Data) {
++    lock.lock()
++    defer { lock.unlock() }
++    let kind = UInt32(message.msgType)
++    guard [1, 3, 8, 12, 15].contains(kind),
++          message.payload.count <= (kind == 8 ? 4194304 : 65536) else { throw Failure.invalid }
++    guard owner == id || (owner == nil && kind == 1) else { throw Failure.busy }
++    do {
++      if child?.isRunning != true {
++        stop()
++        guard kind == 1 else { throw Failure.unavailable }
++        try start()
++      }
++      if !ready {
++        var p = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
++        if poll(&p, 1, 180) == 0 { throw Failure.warming }
++        guard try readExact(4) == Data("PX42".utf8) else { throw Failure.invalid }
++        ready = true
++      }
++      owner = id
++      let started = now
++      let header = [kind, message.seq, UInt32(message.payload.count)].map { $0.littleEndian }
++      try header.withUnsafeBytes { try writeAll($0) }
++      try writeAll(message.payload)
++      let response = try readExact(12)
++      let words = response.withUnsafeBytes { (buf: UnsafeRawBufferPointer) in
++        [0, 4, 8].map { UInt32(littleEndian: buf.loadUnaligned(fromByteOffset: $0, as: UInt32.self)) }
++      }
++      guard words[0] == kind + 1, words[1] == message.seq, words[2] <= 524288,
++            let reply = Wire.Msg(rawValue: UInt16(words[0])) else { throw Failure.invalid }
++      let payload = try readExact(Int(words[2]))
++      guard kind != 8 || now - started < 0.050 else { throw Failure.expired }
++      return (reply, payload)
++    } catch Failure.warming {
++      throw Failure.warming
++    } catch {
++      stop()
++      throw error
++    }
++  }
++}
++#endif
+diff --git a/JetlinkKit/Sources/JetlinkServer/Session.swift b/JetlinkKit/Sources/JetlinkServer/Session.swift
+--- a/JetlinkKit/Sources/JetlinkServer/Session.swift
++++ b/JetlinkKit/Sources/JetlinkServer/Session.swift
+@@ -10,6 +10,7 @@
+   #if os(macOS)
+   private let carrotHUDOwner = UUID()
+   private var carrotHUDEnabled = false
++  private var carrotPXEnabled = false
+   #endif
+ 
+   private let transport: any MessageLink
+@@ -106,6 +107,7 @@
+   /// The connection is gone. The engine stays.
+   func close() {
+     #if os(macOS)
++    CarrotPX.shared.release(carrotHUDOwner)
+     CarrotHUD.shared.release(carrotHUDOwner)
+     carrotHUDEnabled = false
+     #endif
+@@ -189,6 +191,32 @@
+       try error(message.seq, "unknown_message", "type \(message.msgType)")
+       return
+     }
++    #if os(macOS)
++    if type == .helloReq && !message.viaDatagram {
++      carrotPXEnabled = false
++      CarrotPX.shared.release(carrotHUDOwner)
++      if let offered = Session.helloClient(message), offered[CarrotPX.capability] != nil {
++        guard !transport.connectsOnOpen,
++              let cable = transport.medium, [.usb, .usb1, .usb2, .usb3].contains(cable),
++              offered[CarrotPX.capability] as? String == CarrotPX.weights,
++              offered["carrot_parallax_v422_bsd"] as? String == CarrotPX.spec,
++              offered["carrot_springbock_noo_v8_px422_bsd"] == nil else { throw CarrotPX.Failure.invalid }
++        _ = greet(message)
++        carrotHUDEnabled = CarrotHUD.shared.claim(carrotHUDOwner)
++        guard carrotHUDEnabled else { throw CarrotPX.Failure.busy }
++        carrotPXEnabled = true
++      }
++    }
++    if carrotPXEnabled {
++      guard !message.viaDatagram, type == .helloReq || message.seq > lastSeq else { return }
++      lastSeq = message.seq
++      let (reply, data) = try CarrotPX.shared.exchange(message, id: carrotHUDOwner)
++      try data.withUnsafeBytes { (buf: UnsafeRawBufferPointer) in
++        try send(reply, seq: message.seq, parts: [buf])
++      }
++      return
++    }
++    #endif
+     if message.viaDatagram {
+       // Only frames come as datagrams, whole or as an image ahead and the
+       // request after it, and those never repeat (FrameDatagrams drops a seq
+diff --git a/JetlinkKit/Tests/JetlinkServerTests/CarrotHUDTests.swift b/JetlinkKit/Tests/JetlinkServerTests/CarrotHUDTests.swift
+--- a/JetlinkKit/Tests/JetlinkServerTests/CarrotHUDTests.swift
++++ b/JetlinkKit/Tests/JetlinkServerTests/CarrotHUDTests.swift
+@@ -32,6 +32,40 @@
+     #expect(!bridge.claim(UUID()))
+   }
+ 
++  @Test("PX uses a private full-duplex descriptor and rejects mismatched sequences")
++  func relay() throws {
++    let temp = try TemporaryDirectory()
++    let file = temp.url.appendingPathComponent("fixture.command")
++    let script = #"""
++    set -eu
++    test "$1" = --app-worker
++    exec 9<&0 </dev/null
++    printf 'PX42' >&9
++    for n in 1 2; do
++      /bin/dd bs=1 count=12 <&9 >/dev/null 2>/dev/null
++      printf '\002\000\000\000\001\000\000\000\002\000\000\000{}' >&9
++    done
++    """#
++    try script.write(to: file, atomically: true, encoding: .utf8)
++    try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)
++    let channel = CarrotPX(launcher: file)
++    let id = UUID()
++    func hello(_ seq: UInt32) throws -> Data {
++      let msg = Message(msgType: Wire.Msg.helloReq.rawValue, seq: seq, flags: 0,
++                        payload: UnsafeRawBufferPointer(start: nil, count: 0))
++      return try channel.exchange(msg, id: id).1
++    }
++    var result: Data?
++    for _ in 0..<12 {
++      do { result = try hello(1); break } catch CarrotPX.Failure.warming { continue }
++    }
++    #expect(result == Data("{}".utf8))
++    do {
++      _ = try hello(2)
++      Issue.record("stale PX reply was accepted")
++    } catch CarrotPX.Failure.invalid {}
++  }
++
+   @Test("Stale or disconnected helper cannot claim a connected display")
+   func telemetry() throws {
+     let path = CarrotHUD.directory.appendingPathComponent("status.json")
+@@ -63,6 +97,12 @@
+         try session.handle(Message(msgType: type, seq: seq, flags: 0, payload: $0))
+       }
+     }
++    let pxOffer = try JSONSerialization.data(withJSONObject: ["client": [
++      CarrotPX.capability: CarrotPX.weights, "carrot_parallax_v422_bsd": CarrotPX.spec]])
++    do {
++      try deliver(Wire.Msg.helloReq.rawValue, 1, pxOffer)
++      Issue.record("accepted a PX offer over TCP")
++    } catch CarrotPX.Failure.invalid {}
+     try deliver(CarrotHUD.hudType, 1, payload)
+     #expect(link.replies.isEmpty)
+     #expect(!FileManager.default.fileExists(atPath: path.path))

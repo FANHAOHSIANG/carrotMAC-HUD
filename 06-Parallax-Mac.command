@@ -1,17 +1,27 @@
 #!/bin/bash
-# Standalone Apple Silicon PX host. Never replace JetLink or start it at login.
+# Apple Silicon PX host. The App worker never opens a second USB connection.
 set -euo pipefail
 umask 077
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 unset PYTHONHOME PYTHONPATH
 export PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1 GIT_LFS_SKIP_SMUDGE=1 GIT_TERMINAL_PROMPT=0
-rev='58a6ab3dc4d32102cb4a6641c771fc0ec9a885c0'
+rev='df59cee18577d7850e9ba8e7b969c34d69439bfc'
 digest='74830595ed4276e9b897b3a38bb214f93fa58e684e1d1ccd3ee47241813e8be9'
 repo='https://github.com/FANHAOHSIANG/openpilot-carrot.git'
 url='https://upload.shind0.synology.me/models/carrot-parallax-v35-74830595ed4276e9/big_driving_supercombo.onnx'
 fail() { echo "$*" >&2; exit 2; }
 usb=0
-if [[ "${1:-}" == --usb-bench ]]; then
+app=0
+if [[ "${1:-}" == --app-worker ]]; then
+  [[ $# == 1 ]] && "${PYTHON312:-python3.12}" -c 'import socket, sys
+with socket.socket(fileno=0) as channel:
+    sys.exit(0 if channel.family == socket.AF_UNIX else 1)' || fail '需要 JetLink App 的本機連線及 arm64 Python 3.12。'
+  shift
+  app=1
+  exec 9<&0 </dev/null
+  mkdir -p "$HOME/Library/Logs/CarrotMacPX"
+  exec >"$HOME/Library/Logs/CarrotMacPX/worker.log" 2>&1
+elif [[ "${1:-}" == --usb-bench ]]; then
   usb=1
   shift
   echo 'USB 模式僅限已與車輛完全斷開的 C4 實驗台。請退出 JetLink App。'
@@ -26,12 +36,21 @@ git --version >/dev/null || fail '需要 Git 及 Xcode 命令列工具。'
 if [[ $# -eq 1 ]]; then
   [[ -f "$1" ]] || fail '指定的模型檔案不存在。'
 fi
-work="$(mktemp -d "${TMPDIR:-/tmp}/CarrotMacPX.XXXXXXXX")"
-trap 'rm -rf -- "$work"' EXIT
+if [[ "$app" == 1 ]]; then
+  work="$HOME/CarrotMacHUD/px-1221/$rev"
+  mkdir -p "$work"
+  cd "$work"
+else
+  work="$(mktemp -d "${TMPDIR:-/tmp}/CarrotMacPX.XXXXXXXX")"
+  trap 'rm -rf -- "$work"' EXIT
+fi
 src="$work/src"
+py="$work/venv/bin/python"
+if [[ ! -f "$work/.ready" ]]; then
 echo "取得已固定版本的 PX 程式 $rev"
 git init -q "$src"
-git -C "$src" remote add origin "$repo"
+git -C "$src" remote get-url origin >/dev/null 2>&1 || git -C "$src" remote add origin "$repo"
+[[ "$(git -C "$src" remote get-url origin)" == "$repo" ]] || fail 'PX 來源不符。'
 git -C "$src" config remote.origin.promisor true
 git -C "$src" config remote.origin.partialclonefilter blob:none
 git -C "$src" sparse-checkout init --no-cone
@@ -48,8 +67,10 @@ git -C "$src" fetch -q --depth=1 --filter=blob:none origin "$rev"
 git -C "$src" checkout -q --detach "$rev"
 [[ "$(git -C "$src" rev-parse HEAD)" == "$rev" ]] || fail '版本不符，已停止。'
 "$python" -m venv "$work/venv"
-py="$work/venv/bin/python"
 "$py" -m pip install --disable-pip-version-check --only-binary=:all: 'numpy==2.5.5' 'onnx==1.23.2' 'onnxruntime==1.32.0'
+touch "$work/.ready"
+fi
+[[ "$(git -C "$src" rev-parse HEAD)" == "$rev" ]] && git -C "$src" diff --quiet HEAD -- || fail 'PX 版本不符。'
 if [[ "$usb" == 1 ]]; then
   "$py" -m pip install --disable-pip-version-check 'libusb1>=3,<4'
   "$py" -c 'import usb1
@@ -77,6 +98,11 @@ else
   fi
 fi
 verify_model "$model" || fail "模型驗證失敗，未覆寫檔案 $model"
+if [[ "$app" == 1 ]]; then
+  reports="$HOME/Library/Logs/CarrotMacPX"
+  out="$(mktemp -d "$reports/bench.XXXXXXXX")"
+  exec "$py" "$src/tools/jetlink/research/mac_px_app_worker.py" "$model" "$out/report.json" <&9 9<&-
+fi
 out="$(mktemp -d "$HOME/Parallax-Mac.XXXXXXXX")"
 echo "開始編譯並測試 81 幀，包含巡航縱向、混合、退出和重設。通過後的統計報告會放在 $out/report.json"
 set -- --model "$model" --report "$out/report.json"

@@ -59,7 +59,12 @@ def prepare(root, destination, reference):
     if not product:
         raise CompatibilityError('找不到正式版產品版本，需要人工適配。')
     versions['jetlink_version'] = product[1]
-    for patch in overlay_patches(root, versions['protocol'], product[1]):
+    patches = overlay_patches(root, versions['protocol'], product[1])
+    if versions['protocol'] == 3 and product[1] == '0.11.2':
+        patches += (root / 'overlays/protocol3/jetlink-mac-px-app.patch',)
+    elif reference == versions['jetlink_revision']:
+        raise CompatibilityError('1221 PX App 只支援固定的 JetLink 0.11.2。')
+    for patch in patches:
         run('git', '-C', destination, 'apply', '--check', patch)
         run('git', '-C', destination, 'apply', patch)
     versions['jetlink_revision'] = sha

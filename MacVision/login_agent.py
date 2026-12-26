@@ -28,7 +28,7 @@ def configure(remove=False):
         return
     runtime = state / "worker"
     runtime.mkdir(parents=True, exist_ok=True)
-    for name in ("vision.py", "preview.py", "crosswalk.py", "formosa.py", "scene_cells.py"):
+    for name in ("vision.py", "preview.py", "crosswalk.py", "formosa.py", "scene_cells.py", "vision_options.py"):
         write_file(runtime / name, Path(__file__).with_name(name).read_bytes())
     spec = dict(Label=LABEL, RunAtLoad=True, KeepAlive=dict(SuccessfulExit=False),
                 ThrottleInterval=15, Nice=10, WorkingDirectory=str(state),

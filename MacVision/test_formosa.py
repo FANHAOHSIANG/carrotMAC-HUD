@@ -29,10 +29,55 @@ class FormosaTest(unittest.TestCase):
         self.assertFalse(formosa.OPTIONS["occupancy"])
         self.assertFalse(formosa.OPTIONS["dual"])
         with tempfile.TemporaryDirectory() as folder, patch.object(formosa,"STATE",Path(folder)):
-            (Path(folder)/"vision-options.json").write_text('{"dual":true,"occupancy":"yes","gpu":false}')
+            (Path(folder)/"vision-web-v1.json").write_text('{"dual":true,"occupancy":"yes","gpu":false}')
             cfg = formosa.settings()
             self.assertTrue(cfg["dual"])
             self.assertFalse(cfg["gpu"] or cfg["occupancy"])
+
+    def test_web_settings(self):
+        import struct
+        params = {"ClusterMacVision"+v: "MQ==" for v in vision_options.NAMES.values()}
+        params["ClusterMacVisionOccupancy"] = "MA=="
+        def snapshot(parked=True):
+            return struct.pack("<d",time.time()) + json.dumps(dict(version=1, mac_settings_parked=parked,
+                                                                   params=params, cameras={})).encode()
+        with tempfile.TemporaryDirectory() as folder, patch.object(formosa,"STATE",Path(folder)), \
+             patch.object(vision_options,"STATE",Path(folder)):
+            active = formosa.settings()
+            self.assertIsNone(vision_options.decode(snapshot(False),time.time()))
+            self.assertIsNone(vision_options.decode(snapshot(),time.time()+1))
+            self.assertTrue(vision_options.WebSettings().refresh(snapshot(), active, print))
+            self.assertTrue(formosa.settings()["dual"])
+            self.assertFalse(vision_options.WebSettings().refresh(snapshot(), formosa.settings(), print))
+            params["ClusterMacVisionObjects"] = "MA=="
+            self.assertFalse(vision_options.decode(snapshot(),time.time())["dual"])
+            params["ClusterMacVisionReturn"] = "MQ"
+            self.assertIsNone(vision_options.decode(snapshot(),time.time()))
+            del params["ClusterMacVisionReturn"]
+            self.assertIsNone(vision_options.decode(snapshot(),time.time()))
+
+    def test_web_model_download_is_opt_in_and_nonblocking(self):
+        import struct
+        params = {"ClusterMacVision"+v: "MQ==" if vision_options.DEFAULT[k] else "MA=="
+                  for k,v in vision_options.NAMES.items()}
+        def packet():
+            return struct.pack("<d",time.time()) + json.dumps(dict(version=1, mac_settings_parked=True,
+                                                                   params=params)).encode()
+        web = vision_options.WebSettings()
+        with tempfile.TemporaryDirectory() as folder, patch.object(vision_options,"STATE",Path(folder)), \
+             patch.object(vision_options.subprocess, "Popen") as launch:
+            self.assertFalse(web.refresh(packet(),formosa.OPTIONS,Mock()))
+            launch.assert_not_called()
+            params["ClusterMacVisionOccupancy"] = "MQ=="
+            web.next_check = 0.
+            self.assertFalse(web.refresh(packet(),formosa.OPTIONS,Mock()))
+            launch.assert_called_once()
+            launch.return_value.poll.return_value = 0
+            launch.return_value.returncode = 0
+            web.next_check = 0.
+            with patch.object(vision_options, "verified",return_value=True):
+                self.assertTrue(web.refresh(packet(),formosa.OPTIONS,Mock()))
+            self.assertTrue(json.loads((Path(folder)/"vision-web-v1.json").read_text())["occupancy"])
 
     def test_dual_capture(self):
         geometry = dict(road=LENS,wide=WIDE)

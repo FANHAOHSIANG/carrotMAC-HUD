@@ -17,7 +17,7 @@ OPTIONS = dict(gpu=True, objects=True, dual=False, occupancy=False, mac=True, c4
 
 def settings():
     try:
-        cfg = json.loads((STATE/"vision-options.json").read_text())
+        cfg = json.loads((STATE/"vision-web-v1.json").read_text())
         return {k: cfg[k] if type(cfg.get(k)) is bool else v for k, v in OPTIONS.items()}
     except (OSError, ValueError, AttributeError):
         return OPTIONS.copy()

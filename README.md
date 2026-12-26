@@ -2,15 +2,21 @@
 
 ## 1221 測試版的 Parallax V4.2.2 和 Carrot 巡航
 
-[下載 1221 工具包](https://github.com/FANHAOHSIANG/carrotMAC-HUD/archive/refs/heads/test/c4-hud-upstream-candidate-20261221.zip) · [C4 對應版本與台架條件](https://github.com/FANHAOHSIANG/openpilot-carrot/blob/58a6ab3dc4d32102cb4a6641c771fc0ec9a885c0/tools/jetlink/research/MAC_PX_USB.zh-TW.md)
+[下載 1221 工具包](https://github.com/FANHAOHSIANG/carrotMAC-HUD/archive/refs/heads/test/c4-hud-upstream-candidate-20261221.zip) · [C4 對應版本與台架條件](https://github.com/FANHAOHSIANG/openpilot-carrot/blob/df59cee18577d7850e9ba8e7b969c34d69439bfc/tools/jetlink/research/MAC_PX_USB.zh-TW.md)
 
-先拔除 C4，在 Apple Silicon Mac 安裝原生 Python 3.12 和 Git，再雙擊 `06-Parallax-Mac.command`。首次會下載約 766 MB 的 ONNX，核對版本後用 CoreML 測試 81 幀。結果存入家目錄 `Parallax-Mac.*/report.json`。縱向和混合各計時 20 幀，另測退出與重設。自動模式由 C4 依路段選擇輸出。
+### 在一般 JetLink App 同時測 PX、Mac HUD 和辨識
 
-這是獨立的推論程式。原有 `03-Update.command` 不會啟動它。USB 模式只供與車輛完全斷開的台架，需先退出 JetLink App，期間無法共用原本的 USB Mac HUD。一般 HUD 與 Mac Vision 仍用原本方式啟動。單機測試通過也不能證明實車巡航可用。
+此頁上方是 1221 測試版說明。僅供與車輛完全斷開的 C4 台架。未驗證實車或 M4 同時負載。下方 main 和 stable 的更新入口不含這個實驗。
+
+1. 在已裝好 CarrotMacHUD 的 Apple Silicon Mac 安裝原生 Python 3.12、Git 與支援 Swift 6.2 的 Xcode。退出 JetLink 和 HUD helper，解壓本頁上方的 1221 工具包，執行這一份的 `03-Update.command`。會編譯測試 App，安裝本機 PX 啟動程式及 Mac Vision 登入服務。
+2. C4 使用對應的 1221 測試分支，熄火後選用標準 Parallax V4.2.2 和 USB 模式。到 Carrot Web 的「Mac 外接 HUD」啟用「JetLink App 內 Parallax V4.2.2」和 Mac HUD。選擇有 3D 車道的版面，例如模式七。完成後重新啟動 C4 和更新過的 JetLink App。只開一個 App，不要另啟獨立 USB 主機。此模式不支援 Auto、Wi-Fi 或 NOO v8。
+3. App 透過 USB v3 處理 HUD 和導航，將 PX 請求交給本機獨立程序。第一次會下載指定版本程式、Python 依賴與約 766 MB 的 ONNX。準備期間 C4 可能重試連線。檢查 `~/Library/Logs/CarrotMacPX/worker.log` 與同目錄的 bench 報告。若 81 幀檢查不通過、40 個計時樣本有任一達到 50 ms 或回覆異常，PX 連線會停止。這些檢查不包含完整 USB 往返。
+4. [Mac Vision 設定和雙 HUD 回傳](MacVision/README.md) 均由 Carrot Web 控制。回傳 C4 需要可信任的私人區網、有效相機校正和持續運作的 Mac 3D 面板。設定在熄火並收到新鮮 USB 快照後套用。App 內原有的 Models 選擇不會被覆寫。
+5. 回復一般模型時，熄火關閉共用 PX 選項，改選先前配對的一般模型，再重啟兩端。`06-Parallax-Mac.command` 保留為獨立測試，單獨執行只測本機，手動指定 `--usb-bench` 才會獨占 USB，該模式需先退出 App。
 
 ## 更新與清理 Mac 空間
 
-下載並解壓 [main 工具包](https://github.com/FANHAOHSIANG/carrotMAC-HUD/archive/refs/heads/main.zip)，保留整個目錄。請用新版入口，舊版 03 不會自動取得新版入口本身。只清理舊暫存不必先更新 App。
+下載並解壓上方 1221 工具包，保留整個目錄。請用新版入口，舊版 03 不會自動取得新版入口本身。只清理舊暫存不必先更新 App。
 
 1. 先退出 JetLink、停止 HUD helper，確認沒有在編譯或更新。雙擊 **05-Cleanup.command** 預覽每項路徑和估計占用量。按 Enter 取消。只有輸入大寫 `CLEAN` 才會永久刪除列出的項目，不經垃圾桶。也可在解壓目錄執行 `bash 05-Cleanup.command --dry-run` 只查看。
 2. 手動清理只選取標準 `~/CarrotMacHUD/overlay-releases/update.*/candidate-jetlink` 內的 Swift .build、Xcode DerivedData、候選 Jetlink.app、編譯用 Python 與下載目錄，以及符合格式的舊 App 備份。保留歷史原始碼與其他檔案。APFS 共享區塊與快照會影響實際釋放量。

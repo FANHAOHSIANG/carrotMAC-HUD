@@ -201,6 +201,9 @@ def main():
     from preview import Preview, hud_feedback
     from formosa import Occupancy, project_wide, settings
     import torch
+    import sys
+    from vision_options import WebSettings
+    web = WebSettings()
     cfg = settings()
     if args.video:
         cfg.update(objects=True, dual=False, occupancy=False)
@@ -217,6 +220,9 @@ def main():
             occupancy = Occupancy(gpu, log)
         except Exception as exc:
             log(f"3D 佔用停用，請確認研究模型：{exc}")
+            from vision_options import STATE, MODEL, verified
+            if not verified(STATE/MODEL):
+                cfg["occupancy"] = False
 
     def recognize(img, tracks, capture):
         nonlocal device, vehicle
@@ -267,7 +273,12 @@ def main():
             else:
                 try:
                     auxiliary = {}
-                    item = packet_frame((CACHE / "snapshot.packet").read_bytes(), time.time(),
+                    data = (CACHE / "snapshot.packet").read_bytes()
+                    # Parked packets typically have no camera frame. Apply before decoding.
+                    if web.refresh(data, cfg, log):
+                        log("套用 Carrot Web 設定，重新載入 Mac Vision")
+                        os.execv(sys.executable, [sys.executable, *sys.argv])
+                    item = packet_frame(data, time.time(),
                                         with_return=True, auxiliary=auxiliary)
                     if not item:
                         time.sleep(.25 if args.background else .025)
