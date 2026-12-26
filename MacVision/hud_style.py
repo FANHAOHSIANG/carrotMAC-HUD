@@ -104,7 +104,7 @@ SCENE_ART = {
     "ar": ((2,12,22),(16,47,60),(38,178,204)),
     "oem": ((8,15,24),(24,33,44),(119,164,194)),
     "minimal": ((0,0,0),(0,0,0),(76,95,107)),
-    "tesla": ((12,16,23),(29,37,47),(77,129,196)),
+    "tesla": ((235,239,243),(209,214,220),(112,142,172)),
     "bmw": ((4,10,26),(20,37,65),(54,124,235)),
     "hyundai": ((5,15,23),(28,53,65),(95,193,207)),
 }
@@ -263,7 +263,7 @@ REFERENCE_SCENES = {
     "ar": (-12.5,4.6,18.,-.2,32.,2.20),
     "oem": (-12.0,4.5,20.,-.2,32.,2.00),
     "minimal": (-12.5,4.6,19.,-.2,32.,1.72),
-    "tesla": (-12.8,4.8,19.,-.2,33.,2.05),
+    "tesla": (-11.2,5.7,21.,-.2,35.,2.05),
     "bmw": (-12.2,4.4,21.,-.2,31.,2.28),
     "hyundai": (-12.8,4.7,19.,-.2,32.,2.15),
 }
@@ -526,6 +526,14 @@ def theme_choice(data):
     return choice if isinstance(choice, str) and choice in THEMES else "original"
 
 def apply_palette(base, dark_base, choice):
+    if choice == "tesla":
+        from cluster_config import LIGHT_CLUSTER_THEME
+        # Preserve native warning colours. Match the light driving canvas on both HUDs.
+        return replace(LIGHT_CLUSTER_THEME, bg=(235,239,243), panel_bg=(249,250,252),
+                       road=(195,202,210), road_edge=(110,121,132),
+                       lane_marking_border=(85,99,112,182), path_shadow=(47,83,123,85),
+                       path_body=(47,129,222,218), path_highlight=(219,240,255,236),
+                       primary_vehicle=(42,58,74), model_vehicle=(89,105,120))
     if choice not in PALETTES:
         return base
     bg, panel, road, border = PALETTES[choice]

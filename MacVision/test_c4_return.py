@@ -90,6 +90,21 @@ class ReturnTest(unittest.TestCase):
             overlay.draw(renderer, state, 0., 0.)
             receiver.update(self.payload, True, time.monotonic())
             self.assertEqual(mac_scene.read_scene(receiver.path), [["person", 1.2, 6.]])
+            # Repeat with an occupancy-only packet and the full pair of display decoders.
+            import scene_cells
+            self.road.update(frame=5,capture_time=time.monotonic()-.01)
+            self.now = time.time()
+            self.payload["sent"] = time.monotonic()
+            receiver.update(self.payload, True, time.monotonic())
+            stamp = self.process(json.loads(encode_snapshot(self.payload)))
+            packed = scene_cells.pack_surface([(1,8,1)],[(1,4,1,1,8,1)])
+            vision.publish_results(self.cache,(5,self.road["capture_time"],"capture"),stamp,[],[],
+                                   [self.payload["vehicle_network_address"],self.payload["mac_scene_v1"]],
+                                   dict(mac=True,c4=True,wide=[],surface=packed))
+            overlay.draw(renderer,state,0.,0.)
+            self.assertTrue(sys.modules["pyray"].draw_cube_wires.called)
+            receiver.update(self.payload, True, time.monotonic())
+            self.assertEqual(mac_scene.read_scene(receiver.path).geometry,scene_cells.unpack_surface(packed))
             receiver.update(self.payload, False, time.monotonic())
             self.assertFalse(mac_scene.read_scene(receiver.path))
 

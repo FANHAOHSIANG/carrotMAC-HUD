@@ -44,7 +44,27 @@ KINDS = ("person", "crosswalk", "cone", "motorcycle", "bicycle", "car", "bus", "
 # longitudinal coordinates always originate in the ROAD image.
 ICON_HEIGHT_M = {"car": 1.6, "bus": 2.55, "truck": 2.55, "motorcycle": 1.35,
                  "bicycle": 1.25, "person": 1.8, "cone": .7, "crosswalk": .1}
-RESULT_MAX_AGE = .9
+RESULT_MAX_AGE = .75
+
+
+def extras(stamp):
+    if stamp is None:
+        return {}
+    try:
+        path = RESULT.with_name("vision-extra.json")
+        if path.stat().st_size > 8192:
+            return {}
+        ts, data = json.loads(path.read_bytes())
+        if ts != stamp or not isinstance(data, dict):
+            return {}
+        from scene_cells import unpack_surface
+        data["geometry"] = unpack_surface(data.get("surface", ""))
+        data["wide"] = [row for row in data.get("wide", [])[:32]
+                        if isinstance(row, list) and len(row) == 3 and row[0] in KINDS
+                        and all(_number(x) for x in row[1:]) and abs(row[1]) <= 12 and 1 <= row[2] <= 60]
+        return data
+    except (OSError, ValueError, TypeError, IndexError, RecursionError, OverflowError):
+        return {}
 
 
 def read_objects():
@@ -106,7 +126,9 @@ def begin_frame():
 def draw_detection_notice(offset_x):
     import pyray as rl
     if _scene_feedback is None:
-        objects, reason, _ = read_objects()
+        objects, reason, ts = read_objects()
+        if not extras(ts).get("mac", True):
+            objects = []
         count = 0
         if objects:
             reason = "2D view"
@@ -214,7 +236,7 @@ _sent_stamp = None
 _PRIVATE = tuple(map(ipaddress.ip_network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
 
 
-def return_scene(stamp, points):
+def return_scene(stamp, points, surface=""):
     """One nonblocking LAN datagram per projected USB capture, never a camera image."""
     global _sent_stamp
     if stamp is None or stamp == _sent_stamp or not 0 <= time.time() - stamp < .75:
@@ -230,7 +252,8 @@ def return_scene(stamp, points):
             return False
         nearest = sorted(points, key=lambda p: p[2])[:16]
         rows = [[kind, round(float(x), 3), round(float(y), 3)] for kind, x, y in nearest]
-        body = struct.pack("!I", fid) + json.dumps(rows, allow_nan=False, separators=(",", ":")).encode()
+        payload = {"p": rows, "v": surface} if surface else rows
+        body = struct.pack("!I", fid) + json.dumps(payload, allow_nan=False, separators=(",", ":")).encode()
         packet = body + hmac.digest(key, body, "sha256")
         if len(packet) > 1200:
             return False
@@ -247,11 +270,14 @@ def draw(renderer, state, shift, _ego_y, native=()):
     begin_frame()
     renderer._mac_vision_scene_icons = None
     objects, reason, stamp = read_objects()
+    extra = extras(stamp)
+    renderer._formosa = extra
+    renderer._formosa_surface = ""
     drawn = 0
     drawn_bikes = set()
     if stamp is None:
         _matches.reset()
-    elif not objects:
+    elif not objects and not extra.get("wide") and not extra.get("surface"):
         _matches.match(stamp, [], [])
     else:
         try:
@@ -259,7 +285,11 @@ def draw(renderer, state, shift, _ego_y, native=()):
         except (ValueError, TypeError, AttributeError, IndexError, ZeroDivisionError) as error:
             reason = f"projection: {type(error).__name__}"
     projected = renderer._mac_vision_scene_icons
-    return_scene(stamp, projected[1] if projected else ())
+    if extra.get("c4", True):
+        return_scene(stamp, projected[1] if projected else (), renderer._formosa_surface)
+    if not extra.get("mac", True):
+        renderer._mac_vision_scene_icons = None
+        objects = []
     _scene_feedback = (objects, drawn, reason)
     return drawn_bikes
 
@@ -278,6 +308,8 @@ def _camera_objects(renderer, display_frame):
     camera, frame_id, frame_time, time_kind = display_frame
     if (camera != "road" or type(frame_id) is not int or frame_id < 0
             or not _number(frame_time) or time_kind not in ("capture", "preview")):
+        return ()
+    if not extras(read_objects()[2]).get("mac", True):
         return ()
     path = RESULT.with_name("vision-frame.json")
     try:
@@ -395,6 +427,15 @@ def draw_world(renderer, state, shift, objects, stamp, native, drawn_bikes):
         if outside_road(state, *point):
             continue
         points.append((kind, *point))
+    from scene_cells import merge_objects, paint_surface
+    from cluster_scene import render_scene_forward_m
+    extra = getattr(renderer, "_formosa", {})
+    wide = [obj for obj in extra.get("wide", []) if not outside_road(state, obj[1], obj[2])]
+    points = merge_objects(points, wide)
+    if extra.get("surface"):
+        renderer._formosa_surface = extra["surface"]
+        if extra.get("mac", True):
+            paint_surface(rl, extra["geometry"], shift, lambda d: render_scene_forward_m(d, state))
     # Native center.y is a rendered distance (half scale in 3D plus a lead
     # bumper offset). The ROAD contact point and longitudinal_m use real meters.
     age = max(0., time.time() - stamp)
@@ -417,7 +458,8 @@ def draw_world(renderer, state, shift, objects, stamp, native, drawn_bikes):
                      if point[0] not in ("car", "truck", "bus") or i in merged or i in standalone)
     if admitted:
         renderer._mac_vision_scene_icons = stamp, admitted
-    from cluster_scene import render_scene_forward_m
+    if not extra.get("mac", True):
+        return 0, "Mac overlay off"
     for i, (kind, right, forward) in enumerate(points):
         if i in merged:
             if i not in bikes:

@@ -24,7 +24,7 @@ def frame_identity(frame):
     return frame_id, source_time, "capture" if captured else "preview"
 
 
-def packet_frame(data, wall_now, *, with_return=False):
+def packet_frame(data, wall_now, *, with_return=False, auxiliary=None):
     received, = struct.unpack_from("<d", data)
     packet = json.loads(data[8:])
     cameras = packet["cameras"]
@@ -42,6 +42,12 @@ def packet_frame(data, wall_now, *, with_return=False):
     if not (0 <= receipt_age < .5 and 0 <= age < .4):
         return None
     item = key, received - age, base64.b64decode(frame["jpeg"], validate=True)
+    if auxiliary is not None and key == low_key and key[2] == "capture":
+        from formosa import wide_frame
+        geometry = packet.get("formosa_v2")
+        if isinstance(geometry, dict) and geometry.get("road"):
+            auxiliary["lens"] = geometry
+            auxiliary["pair"] = wide_frame(cameras, key, packet["sent"], geometry)
     if not with_return:
         return item
     reply = None
@@ -50,7 +56,7 @@ def packet_frame(data, wall_now, *, with_return=False):
     return (*item, reply)
 
 
-def publish_results(cache, key, stamp, scene_objects, frame_objects, reply=None):
+def publish_results(cache, key, stamp, scene_objects, frame_objects, reply=None, extra=None):
     # Each file is independently complete. Older HUDs continue reading the
     # smoothed scene list. Camera-view HUDs match unsmoothed coordinates to
     # the C4 frame they actually displayed.
@@ -58,6 +64,10 @@ def publish_results(cache, key, stamp, scene_objects, frame_objects, reply=None)
     packet = {"version": 2, "camera": "road", "frame_id": frame_id,
               "source_time": source_time, "time_kind": time_kind,
               "stamp": stamp, "objects": frame_objects}
+    if extra is not None:
+        tmp = cache / f"vision-extra-{os.getpid()}.tmp"
+        tmp.write_text(json.dumps([stamp, extra], allow_nan=False))
+        tmp.replace(cache / "vision-extra.json")
     if reply is not None:
         # Publish the matching return ticket before the renderer sees the detection.
         try:
@@ -128,11 +138,11 @@ class RoadDetections:
         return output
 
 
-def detect(model, image, cone=False, road=None, stamp=None):
+def detect(model, image, cone=False, road=None, stamp=None, device="cpu"):
     # Fixed-shape cone ONNX uses a square letterbox. Ultralytics maps the
     # boxes back to the original aspect ratio before exposing xywhn.
     classes = [6] if cone else [0, 1, 2, 3, 5, 7]
-    result = model.predict(image, device="cpu", verbose=False, imgsz=640,
+    result = model.predict(image, device=device, verbose=False, imgsz=640,
                            rect=not cone, classes=classes, conf=.35 if road is not None else .50)[0]
     objects = []
     for box in result.boxes:
@@ -189,10 +199,41 @@ def main():
         parser.error("Use a separate output file")
     from crosswalk import Crosswalk
     from preview import Preview, hud_feedback
-    crossing = Crosswalk()
-    road = RoadDetections()
-    vehicle = YOLO("yolo11n.pt")
-    cone = YOLO("cone.onnx", task="detect")
+    from formosa import Occupancy, project_wide, settings
+    import torch
+    cfg = settings()
+    if args.video:
+        cfg.update(objects=True, dual=False, occupancy=False)
+    gpu = cfg["gpu"]
+    device = "mps" if gpu and torch.backends.mps.is_available() else "cpu"
+    log(f"Mac Vision settings={cfg} YOLO requested={device}")
+    crossing = Crosswalk(gpu,log) if cfg["objects"] else None
+    road, wide_tracks = RoadDetections(), RoadDetections()
+    vehicle = YOLO("yolo11n.pt") if cfg["objects"] else None
+    cone = YOLO("cone.onnx", task="detect") if cfg["objects"] else None
+    occupancy = None
+    if cfg["occupancy"]:
+        try:
+            occupancy = Occupancy(gpu, log)
+        except Exception as exc:
+            log(f"3D 佔用停用，請確認研究模型：{exc}")
+
+    def recognize(img, tracks, capture):
+        nonlocal device, vehicle
+        try:
+            result = detect(vehicle, img, road=tracks, stamp=capture, device=device)
+            if device == "mps" and getattr(vehicle.predictor.device,"type",None) != "mps":
+                device = "cpu"
+                log("YOLO 執行裝置未確認為 MPS，回退 CPU")
+            return result
+        except Exception as exc:
+            if device != "mps":
+                raise
+            device = "cpu"
+            log(f"MPS 失敗，YOLO 回退 CPU：{exc}")
+            vehicle = YOLO("yolo11n.pt")
+            return detect(vehicle, img, road=tracks, stamp=capture)
+
     video = cv2.VideoCapture(str(args.video)) if args.video else None
     if video and not video.isOpened():
         raise SystemExit("Cannot open input video")
@@ -225,7 +266,9 @@ def main():
                 stamp = video.get(cv2.CAP_PROP_POS_FRAMES) / (video.get(cv2.CAP_PROP_FPS) or 20.)
             else:
                 try:
-                    item = packet_frame((CACHE / "snapshot.packet").read_bytes(), time.time(), with_return=True)
+                    auxiliary = {}
+                    item = packet_frame((CACHE / "snapshot.packet").read_bytes(), time.time(),
+                                        with_return=True, auxiliary=auxiliary)
                     if not item:
                         time.sleep(.25 if args.background else .025)
                         status = "收到過期影格"
@@ -235,7 +278,7 @@ def main():
                         continue
                     last_key, stamp, jpeg, reply = item
                     image = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
-                except (KeyError, ValueError, struct.error, OSError, TypeError) as exc:
+                except (KeyError, ValueError, struct.error, OSError, TypeError, AttributeError) as exc:
                     time.sleep(.25 if args.background else .025)
                     status = f"等待 ROAD：{type(exc).__name__} {exc}"
                     continue
@@ -245,14 +288,14 @@ def main():
                     previous = []
                 last_stamp = stamp
             start = time.perf_counter()
-            vehicles = detect(vehicle, image, road=road, stamp=stamp)
+            vehicles = recognize(image, road, stamp) if vehicle else []
             after_vehicle = time.perf_counter()
-            cones = detect(cone, image, True)
+            cones = detect(cone, image, True) if cone else []
             after_cone = time.perf_counter()
             frame_objects = vehicles + cones
             objects = smooth(previous, [obj.copy() for obj in frame_objects])
             previous = objects
-            crosswalks = crossing.detect(image)
+            crosswalks = crossing.detect(image) if crossing else []
             objects = objects + crosswalks
             if video:
                 h, w = image.shape[:2]
@@ -264,6 +307,27 @@ def main():
                     cv2.putText(image, kind, (int(x*w),int(y*h)), cv2.FONT_HERSHEY_SIMPLEX,.55,(0,210,255),2)
                 writer.write(image)
             else:
+                extra = dict(mac=cfg["mac"], c4=cfg["c4"], wide=[], surface="")
+                geometry, pair = auxiliary.get("lens", {}), auxiliary.get("pair")
+                dual = "off" if not cfg["dual"] else "waiting"
+                if vehicle and cfg["dual"] and pair and 0 <= time.time()-stamp < .42:
+                    try:
+                        wide = cv2.imdecode(np.frombuffer(pair[0], np.uint8), cv2.IMREAD_COLOR)
+                        if wide is not None:
+                            boxes = recognize(wide, wide_tracks, stamp+pair[1])
+                            extra["wide"] = project_wide(boxes, geometry["wide"])
+                            dual = f"paired {pair[1]*1000:.0f}ms / {len(extra['wide'])}"
+                    except Exception as exc:
+                        dual = f"skipped {type(exc).__name__}"
+                occ = "off" if occupancy is None else "waiting"
+                if occupancy is not None and geometry and 0 <= time.time()-stamp < .38:
+                    try:
+                        extra["surface"] = occupancy.run(image,geometry["road"])
+                        occ = "surface" if extra["surface"] else "no hits"
+                    except Exception as exc:
+                        occ = f"skipped {type(exc).__name__}"
+                        log(f"佔用運算失敗，這次啟動停用佔用圖層：{exc}")
+                        occupancy = None
                 processed += 1
                 detected += bool(objects)
                 latency = (time.time() - stamp) * 1000
@@ -271,7 +335,9 @@ def main():
                           f"，車人 {(after_vehicle-start)*1000:.0f} / 錐 {(after_cone-after_vehicle)*1000:.0f}"
                           f" / 斑馬線與後處理 {(time.perf_counter()-after_cone)*1000:.0f} ms"
                           "，物件 " + (", ".join(o[0] for o in objects) or "0"))
-                publish_results(CACHE, last_key, stamp, objects, frame_objects + crosswalks, reply)
+                status += f" | YOLO={device} dual={dual} occupancy={occ}"
+                publish_results(CACHE, last_key, stamp, objects, frame_objects + crosswalks,
+                                reply if cfg["c4"] else None, extra)
                 if preview:
                     preview.show(image, objects, stamp, fps)
     finally:

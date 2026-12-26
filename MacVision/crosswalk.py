@@ -20,11 +20,10 @@ def best_box(rows, width, height, pad_x, pad_y):
 
 
 class Crosswalk:
-    def __init__(self):
-        import onnxruntime as ort
-        opts = ort.SessionOptions()
-        opts.intra_op_num_threads = 2
-        self.session = ort.InferenceSession("crosswalk.onnx", opts, providers=["CPUExecutionProvider"])
+    def __init__(self, gpu=False, log=print):
+        from formosa import session
+        self.gpu, self.log = gpu, log
+        self.session = session("crosswalk.onnx",gpu,log)
 
     def detect(self, image):
         import cv2
@@ -36,7 +35,13 @@ class Crosswalk:
         canvas = np.full((320,320,3), 114, dtype=np.uint8)
         canvas[y:y+rh,x:x+rw] = cv2.resize(image, (rw,rh))
         tensor = cv2.dnn.blobFromImage(canvas, 1/255., swapRB=True)
-        out, = self.session.run(["output0"], {"images": tensor})
+        try:
+            out, = self.session.run(["output0"], {"images": tensor})
+        except Exception:
+            if not self.gpu:
+                raise
+            self.__init__(False,self.log)
+            out, = self.session.run(["output0"], {"images": tensor})
         if out.shape != (1,6375,8):
             raise ValueError(f"Unexpected crosswalk model output {out.shape}")
         rows = out[0]
