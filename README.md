@@ -1,5 +1,11 @@
 # carrotMAC-HUD
 
+## HUD 1221 的 N16 Nav 測試
+
+[下載模型與回放台灣路線](N16-Nav-TW.md) · [Mac 1221 工具包](https://github.com/FANHAOHSIANG/carrotMAC-HUD/archive/refs/heads/test/c4-hud-upstream-candidate-20261221.zip)
+
+要測 N16，請使用一般 JetLink Models 與 `07-N16-Nav.command`。下方的共用 Parallax 是另一種模式。SR 108 可獨立回放選定路線，尚未將 Valhalla 指令送往行車控制。
+
 ## 1221 測試版的 Parallax V4.2.2 和 Carrot 巡航
 
 [下載 1221 工具包](https://github.com/FANHAOHSIANG/carrotMAC-HUD/archive/refs/heads/test/c4-hud-upstream-candidate-20261221.zip) · [C4 對應版本與台架條件](https://github.com/FANHAOHSIANG/openpilot-carrot/blob/fe4706ec3db6e330efe2347343fbd23d42f58c90/tools/jetlink/research/MAC_PX_USB.zh-TW.md)
