@@ -175,6 +175,8 @@ def smooth(previous, objects):
 def main():
     import cv2
     import numpy as np
+    import onnxruntime as ort
+    ort.disable_telemetry_events()
     from ultralytics import YOLO
     parser = argparse.ArgumentParser()
     parser.add_argument("--video", type=Path, help="Replay locally. Writes annotated MP4 only.")

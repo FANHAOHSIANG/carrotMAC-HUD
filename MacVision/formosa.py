@@ -25,6 +25,7 @@ def settings():
 
 def session(path, gpu, log):
     import onnxruntime as ort
+    ort.disable_telemetry_events()
     options = ort.SessionOptions()
     options.intra_op_num_threads = 2
     cpu = "CPUExecutionProvider"
@@ -107,10 +108,14 @@ def prepare(image, values):
 
 def surfaces(occupied, free, values):
     _,_,_,height,matrix = lens(values)
-    for array in (occupied,free):
-        if array.shape != (1,43,36,64) or not np.all((array>=0) & (array<=1)):
+    # The pinned graph subtracts two sigmoid outputs. ORT can emit -2**-23
+    # for empty cells. Only accept one float32 epsilon at the boundaries.
+    epsilon = float(np.finfo(np.float32).eps)
+    for array in (occupied, free):
+        if (array.shape != (1,43,36,64) or array.dtype != np.float32
+                or not np.all((array >= -epsilon) & (array <= 1. + epsilon))):
             raise ValueError("invalid occupancy probabilities")
-    occ, free = occupied[0], free[0]
+    occ, free = np.clip(occupied[0], 0., 1.), np.clip(free[0], 0., 1.)
     peak = occ.argmax(axis=0)
     weight = occ.max(axis=0)
     row,col = np.indices(peak.shape)

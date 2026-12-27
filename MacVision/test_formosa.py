@@ -125,6 +125,26 @@ class FormosaTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             formosa.surfaces(occ,free,LENS)
 
+    def test_sigmoid_subtraction_roundoff(self):
+        eps = np.finfo(np.float32).eps
+        occ = np.zeros((1,43,36,64),np.float32)
+        free = np.ones_like(occ)
+        occ[0,7,18,32] = .5
+        expected = formosa.surfaces(occ, free, LENS)
+        self.assertTrue(expected)
+        occ[0,0,0,0], free[0,0,0,0] = -eps, 1. + eps
+        self.assertEqual(formosa.surfaces(occ, free, LENS), expected)
+        self.assertEqual(occ[0,0,0,0], -eps)
+        for bad in (-2*eps, 1. + 2*eps, np.inf, -np.inf, np.nan):
+            for array in (occ, free):
+                old = array[0,0,0,0]
+                array[0,0,0,0] = bad
+                with self.assertRaises(ValueError):
+                    formosa.surfaces(occ, free, LENS)
+                array[0,0,0,0] = old
+        with self.assertRaises(ValueError):
+            formosa.surfaces(occ[:,:42], free, LENS)
+
     def test_packing_and_mac_output(self):
         surface = scene_cells.pack_surface([(0,9,1),(-1,11,0)],[(1,12,1,1,17,1)])
         with tempfile.TemporaryDirectory() as folder, patch.object(overlay,"RESULT",Path(folder)/"vision.json"), \
@@ -149,6 +169,7 @@ class FormosaTest(unittest.TestCase):
         ort.get_available_providers.return_value = ["CoreMLExecutionProvider","CPUExecutionProvider"]
         with patch.dict(sys.modules,{"onnxruntime":ort}):
             formosa.session("test.onnx", True, lambda msg:None)
+            ort.disable_telemetry_events.assert_called_once_with()
             args = ort.InferenceSession.call_args.kwargs["providers"]
             self.assertEqual(args[0][1]["MLComputeUnits"],"CPUAndGPU")
             formosa.session("test.onnx", False, lambda msg:None)
