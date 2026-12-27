@@ -1,0 +1,46 @@
+name: Publish Carrot Bridge SR TW 109 Android preview
+on:
+  push:
+    branches: ['release/carrot-bridge-sr-109']
+    paths: ['.github/workflows/bridge-sr-109.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'FANHAOHSIANG/carrotMAC-HUD' && github.ref == 'refs/heads/release/carrot-bridge-sr-109'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      APK: Carrot-Bridge-wide109-SR-TW.apk
+      TAG: carrot-bridge-sr-tw-v109
+      DIGEST: b046196e270042ec6dc903da4624748338b1027f654202df1ec6678f37e347bb
+    steps:
+      - name: Retrieve the tested SR109 Android build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/FANHAOHSIANG/Carrot-Bridge/actions/artifacts/18001085882/zip > sr109.zip
+          echo '40fe8f088bcd37761bb8d0e13fe2609f0b0f8e3a8a27216e522ed9e9e4a740b4  sr109.zip' | sha256sum -c -
+          unzip -j sr109.zip "$APK" notes109.md
+      - name: Verify exact APK, signature, package ID and version
+        run: |
+          set -euo pipefail
+          echo "$DIGEST  $APK" > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$signer" verify --min-sdk-version 31 --verbose --print-certs "$APK" > signature.txt
+          grep -F 'Signer #1 certificate SHA-256 digest: 08ade2df0293b0c38fb95d00fd75963bd75c976552a0bd66128f328217db975e' signature.txt
+          "$(dirname "$signer")/aapt" dump badging "$APK" > badging.txt
+          grep '^package:' badging.txt | grep -F "name='com.jixiexiaoge.drivingassist.sr90' versionCode='26122809' versionName='sr109.0'"
+          printf '\n[Android 原始碼](https://github.com/FANHAOHSIANG/Carrot-Bridge/commit/bd1ff6fd2ce9d9eb6859b2a7d5b2631f696419d4) · [配對測試與建置](https://github.com/FANHAOHSIANG/Carrot-Bridge/actions/runs/52171516468)\n' >> notes109.md
+      - name: Publish independent Android prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh release create "$TAG" "$APK" SHA256SUMS.txt --prerelease --latest=false --target "$GITHUB_SHA" --title 'Carrot Bridge SR TW 109 · HUD 1221 離線導航同步測試版' --notes-file notes109.md
+          gh release view "$TAG" --json url,assets,isPrerelease > result.json
+          jq -e --arg name "$APK" --arg hash "sha256:$DIGEST" '.isPrerelease and any(.assets[]; .name==$name and .digest==$hash and .state=="uploaded")' result.json
+          jq -r '.url, (.assets[]|[.name,.size,.digest])' result.json
