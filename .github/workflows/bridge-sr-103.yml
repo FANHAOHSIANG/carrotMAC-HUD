@@ -1,0 +1,43 @@
+name: Publish Carrot Bridge SR TW 103 Android preview
+on:
+  push:
+    branches: ['release/carrot-bridge-sr-103']
+    paths: ['.github/workflows/bridge-sr-103.yml','release-assets/bridge-sr-103/**']
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'FANHAOHSIANG/carrotMAC-HUD'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: release-assets/bridge-sr-103
+    env:
+      APK: Carrot-Bridge-wide103-SR-TW.apk
+      TAG: carrot-bridge-sr-tw-v103
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: release-assets/bridge-sr-103
+      - name: Reconstruct and verify the exact tested Android package
+        run: |
+          set -euo pipefail
+          curl --retry 3 -fsSL 'https://github.com/FANHAOHSIANG/Carrot-Bridge/releases/download/wide.100/Carrot-Bridge-wide100.apk' -o wide100.apk
+          echo '71a2eb9dc2098294ec751542c8d37a0475bc9510806527ae522102662a44653e  wide100.apk' | sha256sum -c -
+          cat chunk-?? > apk.delta.gz
+          python3 restore.py
+          sha256sum -c SHA256SUMS.txt
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$signer" verify --min-sdk-version 31 --verbose "$APK"
+          "$(dirname "$signer")/aapt" dump badging "$APK" > badging.txt
+          grep '^package:' badging.txt | grep -F "name='com.jixiexiaoge.drivingassist.sr30' versionCode='26122705'"
+      - name: Publish separate Android prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh release create "$TAG" "$APK" SHA256SUMS.txt --prerelease --latest=false --target "$GITHUB_SHA" --title 'Carrot Bridge SR TW 103 · Android 測試版' --notes-file notes.md
+          gh release view "$TAG" --json url,assets,isPrerelease
