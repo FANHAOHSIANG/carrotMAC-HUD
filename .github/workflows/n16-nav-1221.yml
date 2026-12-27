@@ -1,0 +1,51 @@
+name: HUD 1221 N16 Mac offline benchmark
+on:
+  push:
+    branches: [test/c4-hud-upstream-candidate-20261221]
+    paths: ['07-N16-Nav.command', 'scripts/n16_nav.py', 'scripts/test_n16_nav.py', '.github/workflows/n16-nav-1221.yml']
+permissions:
+  contents: read
+jobs:
+  mac:
+    if: github.repository == 'FANHAOHSIANG/carrotMAC-HUD'
+    runs-on: macos-15
+    timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Verify download and apply the paired overlay
+        run: |
+          set -euo pipefail
+          sysctl -n machdep.cpu.brand_string
+          python -m unittest discover -s scripts -p test_n16_nav.py
+          python -m pip install -q numpy
+          python scripts/n16_nav.py
+          bash 07-N16-Nav.command --check "$HOME/Downloads/N16-Nav-96244b1f.onnx"
+          PYTHONPATH=scripts python - <<'PY'
+          import json, os
+          from pathlib import Path
+          from prepare_upstream import prepare
+          root = Path.cwd()
+          prepare(root, Path(os.environ['RUNNER_TEMP'])/'jetlink', json.loads((root/'versions.json').read_text())['jetlink_revision'])
+          PY
+          python scripts/check_nav_contract.py "$RUNNER_TEMP/jetlink"
+      - name: Build the Swift server and verify the navigation wire order
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/jetlink/JetlinkKit"
+          swift test --filter 'SpecTests'
+          swift build --product jetlink-server
+      - name: Load N16 and benchmark without a vehicle or network listener
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/jetlink/JetlinkKit"
+          server="$(swift build --show-bin-path)/jetlink-server"
+          cache="$RUNNER_TEMP/n16"
+          "$server" build "$HOME/Downloads/N16-Nav-96244b1f.onnx" --backend ort --cache "$cache"
+          "$server" bench --seconds 10 --backend ort --cache "$cache" --sha256 01effc679eb46d6036ce0302673a87fe2dcfcc95a679daeeb929679e53c3647a
