@@ -1,5 +1,7 @@
 # Tony Lat2V BF16 / Apple Silicon 離線相容候選
 
+[lat2v-3 R3 與 JetLink 離線比對](LAT2V3.zh-TW.md)另有獨立工具。下文的 BF16 測試數據屬於原版 Alpamayo 2 Edge。
+
 ## 滑動視窗快取及推測解碼比較
 
 停車、拔除 C4 USB、退出 JetLink 和 HUD 後，執行 `bash tools/alpamayo-mlx/Run-Alpamayo-Offline.command --rolling-audit`。只產生非道路圖樣，不連車、不匯出路徑。沿用原始固定版本的 Lat2V BF16 權重和 MLX。結果寫入 `rolling/rolling-audit.json`。
