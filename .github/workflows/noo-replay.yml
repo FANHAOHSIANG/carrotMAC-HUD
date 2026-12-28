@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-26]
+        os: [ubuntu-24.04, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -23,7 +23,7 @@ jobs:
         run: |
           set -euo pipefail
           swift --version
-          PYTHON312="$(command -v python)" bash 07-Springbock-NOO-v8.command --swift
+          PYTHON312="$(command -v python)" bash 07-Springbock-NOO-v8.command --swift --test-relay
           python - <<'PYREPORT'
           import json
           from pathlib import Path

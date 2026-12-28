@@ -18,6 +18,12 @@ if [[ "${1:-}" == --swift ]]; then
   shift
 fi
 sr108=''
+verify_relay=0
+if [[ "${1:-}" == --test-relay ]]; then
+  [[ "$swift" == 1 && $# -eq 1 ]] || fail '測試替身只限 --swift --test-relay，不可混用其他參數。'
+  verify_relay=1
+  shift
+fi
 if [[ "${1:-}" == --sr108 ]]; then
   [[ $# -eq 2 && -d "$2" && -f "$2/instructions.jsonl" ]] || fail '請指定 SR108 離線匯出目錄，不能同時使用模型參數。'
   sr108="$2"
@@ -92,6 +98,11 @@ if [[ -z "$bundle" ]]; then
     run_replay --sr108 "$sr108" --report "$out/report.json"
   else
     run_replay --report "$out/report.json"
+  fi
+  if [[ "$verify_relay" == 1 ]]; then
+    echo '對照合成測試資料，不代表原版模型的預測結果或效能。'
+    "$py" -m pip install --disable-pip-version-check --only-binary=:all: 'pytest>=8,<10'
+    "$py" "$root/scripts/check_noo_relay.py" "$src/tools/jetlink/research" "$work/noo-replay"
   fi
   echo '封包測試通過。尚未執行轉向與路緣模型，不能啟用 NOO v8。'
   exit 0

@@ -11,6 +11,8 @@
 
 若已有 SR108 離線匯出目錄，可另執行 `bash 07-Springbock-NOO-v8.command --swift --sr108 "/匯出目錄"`。只核對配對的地圖和指令，檔案留在本機。報告中 `map_frames` 是有地圖的筆數，`eligible_turn_frames` 是符合 v8 左右轉判定的筆數。抵達或失去地圖時會清空指令。這些抽樣資料沒有同步的攝影機影像，因此不能搭配模型參數。Linux 的 Swift 測試僅用於檢查通訊，Mac 的 CoreML 與實機效能需另行測試。
 
+開發測試可用 `bash 07-Springbock-NOO-v8.command --swift --test-relay`。完成 9 幀檢查後，另以測試替身逐幀比對 81 筆 Swift 回傳與直接回放的完整預測資料，並測試 6 筆合成 SR108 指令。只有這次額外的測試使用替身，數值與延遲不能用來評估導航品質。統計顯示在終端機，原有 report.json 仍只記錄 9 幀通訊檢查。
+
 ## Mac mini M4 的 Parallax V4.2.2 測試入口
 
 這個分支提供獨立的 `06-Parallax-Mac.command`，搭配 [C4 測試版 9d573d801](https://github.com/FANHAOHSIANG/openpilot-carrot/commit/9d573d801396f8d67d65260eefc43bd25788de35)。保留原本的 JetLink v0.11.2 與 HUD。執行 03 更新不會安裝或啟用 PX。
