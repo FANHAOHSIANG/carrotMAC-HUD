@@ -32,7 +32,11 @@ def build(work):
     source = work / 'jetlink'
     if json.loads((ROOT / 'versions.json').read_text())['jetlink_revision'] != REVISION:
         raise ValueError('NOO bench requires the paired 0.11.2 revision')
-    version = prepare(ROOT, source, REVISION)
+    try:
+        version = prepare(ROOT, source, REVISION)
+    except subprocess.CalledProcessError as error:
+        print(error.stderr, file=sys.stderr)
+        raise
     if (version['jetlink_revision'], version['jetlink_version'], version['protocol']) != (REVISION, '0.11.2', 3):
         raise ValueError('Unexpected JetlinkKit version')
     patch = ROOT / 'overlays/protocol3/jetlink-mac-px-app.patch'
@@ -40,6 +44,22 @@ def build(work):
     subprocess.run(['git', '-C', source, 'apply', patch], check=True)
     kit = source / 'JetlinkKit'
     add_replay(kit)
+    if sys.platform == 'linux':
+        # Only the private test checkout gets the POSIX shim. The App overlay
+        # stays byte-identical to 1221 on macOS. SIGPIPE is handled in main.
+        relay = kit / 'Sources/JetlinkServer/CarrotPX.swift'
+        code = relay.read_text()
+        for before, after in [
+            ('#if os(macOS)\nimport Darwin', '#if os(Linux)\nimport Glibc'),
+            ('Darwin.close', 'Glibc.close'), ('Darwin.write', 'Glibc.write'), ('Darwin.read', 'Glibc.read'),
+            ('socketpair(AF_UNIX, SOCK_STREAM,', 'socketpair(AF_UNIX, Int32(SOCK_STREAM.rawValue),'),
+            ('    var one: Int32 = 1\n', ''),
+            ('          setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(4)) == 0,\n', ''),
+        ]:
+            if code.count(before) != 1:
+                raise ValueError('Unknown 1221 platform declaration')
+            code = code.replace(before, after)
+        relay.write_text(code)
     args = ['swift', 'build', '--package-path', str(kit), '-c', 'release']
     subprocess.run([*args, '--product', 'noo-replay'], check=True)
     path = Path(subprocess.check_output([*args, '--show-bin-path'], text=True).strip())

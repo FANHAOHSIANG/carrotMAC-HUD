@@ -2,12 +2,14 @@
 
 ## Mac JetLink 與 Springbock NOO v8 回放
 
-**目前僅供離線開發。** 07 會下載[配對程式](https://github.com/FANHAOHSIANG/openpilot-carrot/blob/d0a95825f0fbcde7ad34c82a573b29455ea53b06/tools/jetlink/research/MAC_NOO_V8.zh-TW.md)，搭配 1221 的 Parallax V4.2.2 和 JetLink 0.11.2。使用合成輸入，不連接 C4 或啟用實車控制。原本的 03 更新、06、HUD 和 USB 連線方式維持原樣。
+**目前僅供離線開發。** 07 會下載[配對程式](https://github.com/FANHAOHSIANG/openpilot-carrot/blob/305181c651a9b298ddcc8b1ba567d730840074cc/tools/jetlink/research/MAC_NOO_V8.zh-TW.md)，搭配 1221 的 Parallax V4.2.2 和 JetLink 0.11.2。使用合成輸入，不連接 C4 或啟用實車控制。原本的 03 更新、06、HUD 和 USB 連線方式維持原樣。
 
 1. 使用 Apple Silicon Mac 和原生 arm64 Python 3.12。保留完整工具包，在資料夾內執行 `bash 07-Springbock-NOO-v8.command --swift`。需要 Git、網路與能編譯 Swift 6.2 的 Xcode。它會在暫存目錄編譯 JetlinkKit 的 JetlinkServer，透過 1221 的 CarrotPX.exchange 與本機子程序通訊，結束後自動清理。雙擊 07 只執行 Python 版回放，省略 Swift 編譯。
 2. 程式會顯示報告路徑 `~/Springbock-NOO-v8.XXXXXXXX/report.json`。沒有附加模型時，應有 9 幀、5 幀有地圖、4 幀無地圖，最後一幀重新握手。Swift 路徑的 `swift_relay` 應為 true。收到 NOT_READY 與核對值才算成功，`heads_executed` 和 `ready_for_driving` 都應為 false。
 3. 取得來源可信的 `turn.onnx`、`curb.onnx` 和 `sha256.json` 後，可在指令最後加上模型資料夾完整路徑。可再加一個參數指定現有 Springbock 主模型。未指定主模型時會驗證快取或下載約 766 MB。未附原版轉向與路緣模型。Jetson 的 .plan 無法在這裡載入。
 4. 雙模型回放會走完整 81 幀，分別統計轉向與路緣次數，測量其中 40 幀。Swift 會在單次推論交換達到 50 ms 時中止。使用 Python 路徑可另查耗時分布。兩種路徑都不能替代 Jetson 輸出、M4 實機與 USB 整體延遲驗證。
+
+若已有 SR108 離線匯出目錄，可另執行 `bash 07-Springbock-NOO-v8.command --swift --sr108 "/匯出目錄"`。只核對配對的地圖和指令，檔案留在本機。報告中 `map_frames` 是有地圖的筆數，`eligible_turn_frames` 是符合 v8 左右轉判定的筆數。抵達或失去地圖時會清空指令。這些抽樣資料沒有同步的攝影機影像，因此不能搭配模型參數。Linux 的 Swift 測試僅用於檢查通訊，Mac 的 CoreML 與實機效能需另行測試。
 
 ## Mac mini M4 的 Parallax V4.2.2 測試入口
 

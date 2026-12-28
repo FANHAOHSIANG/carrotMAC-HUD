@@ -1,6 +1,10 @@
 // Built only in a temporary JetlinkKit checkout for a disconnected replay.
 // No listener, device enumeration, active App session or production greeting.
+#if os(macOS)
 import Darwin
+#else
+import Glibc
+#endif
 import Foundation
 import JetlinkKit
 
@@ -17,6 +21,9 @@ package enum NOOReplay {
   }
 
   package static func run(_ launcher: URL) throws {
+    #if os(Linux)
+    _ = signal(SIGPIPE, SIG_IGN)
+    #endif
     var address = sockaddr_un()
     var size = socklen_t(MemoryLayout<sockaddr_un>.size)
     let local = withUnsafeMutablePointer(to: &address) {

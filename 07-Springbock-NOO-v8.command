@@ -5,7 +5,7 @@ umask 077
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 unset PYTHONHOME PYTHONPATH
 export PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1 GIT_LFS_SKIP_SMUDGE=1 GIT_TERMINAL_PROMPT=0
-rev='d0a95825f0fbcde7ad34c82a573b29455ea53b06'
+rev='305181c651a9b298ddcc8b1ba567d730840074cc'
 digest='74830595ed4276e9b897b3a38bb214f93fa58e684e1d1ccd3ee47241813e8be9'
 repo='https://github.com/FANHAOHSIANG/openpilot-carrot.git'
 url='https://upload.shind0.synology.me/models/carrot-parallax-v35-74830595ed4276e9/big_driving_supercombo.onnx'
@@ -17,7 +17,13 @@ if [[ "${1:-}" == --swift ]]; then
   swift=1
   shift
 fi
-[[ $# -le 2 ]] || fail '用法為 bash 07-Springbock-NOO-v8.command [--swift] [模型資料夾 [Springbock主模型.onnx]]'
+sr108=''
+if [[ "${1:-}" == --sr108 ]]; then
+  [[ $# -eq 2 && -d "$2" && -f "$2/instructions.jsonl" ]] || fail '請指定 SR108 離線匯出目錄，不能同時使用模型參數。'
+  sr108="$2"
+  shift 2
+fi
+[[ $# -le 2 ]] || fail '用法為 bash 07-Springbock-NOO-v8.command [--swift] [--sr108 匯出目錄 | 模型資料夾 [Springbock主模型.onnx]]'
 bundle="${1:-}"
 if [[ $# -gt 0 ]]; then
   for name in turn.onnx curb.onnx sha256.json; do
@@ -26,12 +32,18 @@ if [[ $# -gt 0 ]]; then
   if [[ $# == 2 ]]; then
     [[ -f "$2" ]] || fail '找不到指定的 Springbock 主模型。'
   fi
+elif [[ -n "$sr108" ]]; then
+  echo '只核對 SR108 地圖與指令封包。影像為測試資料，不執行模型。'
 else
   echo '未指定 turn.onnx 和 curb.onnx，這次只驗證 JetLink 回傳、導航有效期與重新連線。'
 fi
-[[ "$(uname -s)" == Darwin && "$(uname -m)" == arm64 ]] || fail '需要原生 Apple Silicon Mac，請勿使用 Rosetta。'
+if [[ "$(uname -s)" == Linux && -z "$bundle" ]]; then
+  echo 'Linux 測試只驗證傳輸，不能驗證 macOS 或 CoreML。'
+else
+  [[ "$(uname -s)" == Darwin && "$(uname -m)" == arm64 ]] || fail '需要原生 Apple Silicon Mac，請勿使用 Rosetta。'
+fi
 python="${PYTHON312:-python3.12}"
-"$python" -c 'import sys, platform; sys.exit(0 if sys.version_info[:2]==(3,12) and platform.machine()=="arm64" else 1)' 2>/dev/null || fail '需要原生 arm64 Python 3.12。可用 PYTHON312 指定其完整路徑。'
+"$python" -c 'import sys, platform; sys.exit(0 if sys.version_info[:2]==(3,12) and (sys.platform=="linux" or platform.machine()=="arm64") else 1)' 2>/dev/null || fail '需要 Python 3.12，Mac 限原生 arm64。可用 PYTHON312 指定其完整路徑。'
 git --version >/dev/null || fail '需要 Git 及 Xcode 命令列工具。'
 work="$(mktemp -d "${TMPDIR:-/tmp}/CarrotMacPX.XXXXXXXX")"
 trap 'rm -rf -- "$work"' EXIT
@@ -76,7 +88,11 @@ out="$(mktemp -d "$HOME/Springbock-NOO-v8.XXXXXXXX")"
 echo "通過後的統計報告會放在 $out/report.json"
 if [[ -z "$bundle" ]]; then
   "$py" -m pip install --disable-pip-version-check --only-binary=:all: 'numpy==2.5.5'
-  run_replay --report "$out/report.json"
+  if [[ -n "$sr108" ]]; then
+    run_replay --sr108 "$sr108" --report "$out/report.json"
+  else
+    run_replay --report "$out/report.json"
+  fi
   echo '封包測試通過。尚未執行轉向與路緣模型，不能啟用 NOO v8。'
   exit 0
 fi
