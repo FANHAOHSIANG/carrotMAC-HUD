@@ -1,0 +1,15 @@
+{
+  "runtime": "ONNX ReferenceEvaluator / NumPy",
+  "model": "94308ffdee00b70e895746592c00e0c93a1d5d9e75334b0a53d292e3c9065d65",
+  "synthetic_frames": 6,
+  "rtol": 0.001,
+  "atol": 0.001,
+  "vehicle_qualified": false,
+  "peak_vs_fp32": {},
+  "peak_vs_tony_selftest": {
+    "outputs": 0.00189208984375,
+    "next_state_img_q": 0,
+    "next_state_desire_q": 0.0,
+    "next_state_feat_q": 3.0517578125e-05
+  }
+}

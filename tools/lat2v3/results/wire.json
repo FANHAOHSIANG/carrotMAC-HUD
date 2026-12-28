@@ -1,0 +1,15 @@
+{
+  "jetlink": "0.11.2",
+  "protocol": 3,
+  "sha256": "eaa9ced0ec733f4cb79b105ff5ac8c02f6fa87d86c5ad69734c36dbc94c76f2c",
+  "request_bytes": 393272,
+  "compact_response_bytes": 8292,
+  "reply_floats": 2068,
+  "history_pairs": {
+    "state_img_q": "next_state_img_q",
+    "state_desire_q": "next_state_desire_q",
+    "state_feat_q": "next_state_feat_q"
+  },
+  "transport": "in_memory",
+  "vehicle_qualified": false
+}

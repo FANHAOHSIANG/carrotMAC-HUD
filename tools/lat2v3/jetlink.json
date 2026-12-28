@@ -1,0 +1,128 @@
+{
+  "checkpoint": "f22e06e5-3b3f-48d2-a6b9-2f32dc20e707/56320/dff05387-0aca-4769-abde-afa3e98f6f17/32768-lat2v-3-edge-two-front-offline-r3-fp32compute-jetlink-u8-v1",
+  "extra_inputs": [],
+  "frame_skip": 4,
+  "input_shapes": {
+    "action_t": [
+      1,
+      2
+    ],
+    "desire": [
+      8
+    ],
+    "new_img": [
+      2,
+      6,
+      128,
+      256
+    ],
+    "state_desire_q": [
+      132,
+      1,
+      8
+    ],
+    "state_feat_q": [
+      128,
+      1,
+      16384
+    ],
+    "state_img_q": [
+      2,
+      5,
+      6,
+      128,
+      256
+    ],
+    "traffic_convention": [
+      1,
+      2
+    ]
+  },
+  "nbytes": 768835510,
+  "output_shapes": {
+    "next_state_desire_q": [
+      132,
+      1,
+      8
+    ],
+    "next_state_feat_q": [
+      128,
+      1,
+      16384
+    ],
+    "next_state_img_q": [
+      2,
+      5,
+      6,
+      128,
+      256
+    ],
+    "outputs": [
+      1,
+      18452
+    ]
+  },
+  "output_slices": {
+    "action": [
+      2062,
+      2066
+    ],
+    "desire_pred": [
+      855,
+      887
+    ],
+    "desire_state": [
+      2054,
+      2062
+    ],
+    "hidden_state": [
+      2066,
+      18450
+    ],
+    "lane_lines": [
+      0,
+      528
+    ],
+    "lane_lines_prob": [
+      528,
+      536
+    ],
+    "lead": [
+      1907,
+      2051
+    ],
+    "lead_prob": [
+      2051,
+      2054
+    ],
+    "meta": [
+      800,
+      855
+    ],
+    "pad": [
+      18450,
+      18452
+    ],
+    "plan": [
+      917,
+      1907
+    ],
+    "pose": [
+      887,
+      899
+    ],
+    "road_edges": [
+      536,
+      800
+    ],
+    "road_transform": [
+      905,
+      917
+    ],
+    "wide_from_device_euler": [
+      899,
+      905
+    ]
+  },
+  "sha256": "eaa9ced0ec733f4cb79b105ff5ac8c02f6fa87d86c5ad69734c36dbc94c76f2c"
+}

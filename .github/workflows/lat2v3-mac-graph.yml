@@ -1,0 +1,35 @@
+name: Lat2V3 macOS graph preparation
+on:
+  push:
+    branches: ["test/lat2v3-mac-jetlink-20261228"]
+    paths:
+      - "tools/lat2v3/**"
+      - ".github/workflows/lat2v3-mac-graph.yml"
+permissions:
+  contents: read
+jobs:
+  graph:
+    runs-on: macos-15
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: zoompilot/jetlink
+          ref: c4261f1b319141aee654194625a6d95c15c33667
+          path: pinned
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify sources and prepare ONNX in temporary storage
+        env:
+          LAT2V3_WORKDIR: ${{ runner.temp }}/lat2v3
+        run: |
+          python3 -m pip install 'onnx>=1.17,<2' 'numpy>=1.26,<3'
+          python3 tools/lat2v3/test_lat2v3.py
+          CI=true bash tools/lat2v3/Prepare.command
+          PYTHONPATH="$PWD/pinned" python3 tools/lat2v3/check_wire.py "$LAT2V3_WORKDIR/Lat2V3-JetLink.onnx"
+          bash tools/lat2v3/mac_graph.sh "$PWD/pinned" "$LAT2V3_WORKDIR"

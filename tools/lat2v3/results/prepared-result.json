@@ -1,0 +1,20 @@
+{
+  "runtime": "ONNX ReferenceEvaluator / NumPy",
+  "model": "f361499806173ac2e86882d3cdd3a49bb27dd738bcf4f473c2e9934b278af1ad",
+  "synthetic_frames": 6,
+  "rtol": 0.001,
+  "atol": 0.001,
+  "vehicle_qualified": false,
+  "peak_vs_fp32": {
+    "outputs": 0,
+    "next_state_img_q": 0,
+    "next_state_desire_q": 0,
+    "next_state_feat_q": 0
+  },
+  "peak_vs_tony_selftest": {
+    "outputs": 0.00189208984375,
+    "next_state_img_q": 0,
+    "next_state_desire_q": 0.0,
+    "next_state_feat_q": 3.0517578125e-05
+  }
+}

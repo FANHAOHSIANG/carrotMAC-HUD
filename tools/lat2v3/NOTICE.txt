@@ -1,0 +1,15 @@
+Lat2V-3 R3 / Jetlink 0.11.2 • Offline evaluation only
+
+Derived from sunnypilot ETCW Driving (November 21, 2026), with R3 longitudinal
+coefficients from TonyBinheWu/sunnypilot lat2v-3-gfx1200-r1.
+The two source artifacts are distributed separately by their authors.
+https://huggingface.co/datasets/sunnypilot/sunnypilot_models_v1/tree/e0530d6d123cee62fa08775c698620ba8a72acc3/models/onnx
+https://github.com/TonyBinheWu/sunnypilot/releases/tag/lat2v-3-gfx1200-r1
+https://github.com/TonyBinheWu/sunnypilot/blob/9c344e8ab8f969397462b483adec123fd40d46a8/tools/dual_track/etcw_tw/lat2v3_precision.py
+
+For Jetlink, an exact uint8 -> float16 -> float32 image conversion precedes the
+original FP32 compute graph. No AMD kernel is executed or included. No recordings
+or Alpamayo teacher weights are included. See accompanying licenses.
+
+This software is licensed under a custom license requiring permission for use.
+This project uses software from Haibin Wen and SUNNYPILOT LLC and is licensed under a custom license requiring permission for use.
