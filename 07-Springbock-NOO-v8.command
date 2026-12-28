@@ -80,6 +80,7 @@ cat > "$work/model-paths" <<'SPARSE'
 /openpilot/selfdrive/modeld/constants.py
 /openpilot/selfdrive/modeld/parse_model_outputs.py
 /openpilot/common/jetlink_peer.py
+/openpilot/common/transformations/
 /openpilot/selfdrive/modeld/model_catalog/noo-release.json
 /openpilot/selfdrive/modeld/jetlink/__init__.py
 /openpilot/selfdrive/modeld/jetlink/noo_readout.py
