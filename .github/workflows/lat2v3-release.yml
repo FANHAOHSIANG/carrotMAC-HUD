@@ -1,0 +1,52 @@
+name: Publish Lat2V3 Mac JetLink r1 offline model
+on:
+  push:
+    branches: ["release/lat2v3-mac-jetlink-r1"]
+    paths:
+      - "tools/lat2v3/**"
+      - ".github/workflows/lat2v3-release.yml"
+permissions:
+  contents: write
+concurrency: publish-lat2v3-mac-jetlink-r1
+jobs:
+  publish:
+    if: github.repository == 'FANHAOHSIANG/carrotMAC-HUD'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      LAT2V3_WORKDIR: ${{ runner.temp }}/models
+      PKG: tools/lat2v3/release
+      TAG: lat2v3-mac-jetlink-r1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Rebuild verified ONNX files and restoration data
+        run: |
+          /usr/bin/python3 -m venv "$RUNNER_TEMP/py"
+          export PYTHON="$RUNNER_TEMP/py/bin/python"
+          "$PYTHON" -m pip install --only-binary=:all: onnx==1.24.0 numpy==2.5.5
+          bash tools/lat2v3/Prepare.command
+          "$PYTHON" "$PKG/layout.py" "$LAT2V3_WORKDIR"
+      - name: Reproduce and verify both original archives
+        run: |
+          /usr/bin/python3 "$PKG/package.py" "$LAT2V3_WORKDIR" dist
+          cp "$PKG/SHA256SUMS.txt" dist/
+          cd dist
+          sha256sum -c SHA256SUMS.txt
+          unzip -q Lat2V3-Mac-1.zip
+          bash Lat2V3-Mac-1/Assemble.command
+          bash Lat2V3-Mac-1/Restore-R3.command
+          cmp Lat2V3-Mac-1/Lat2V3-JetLink.onnx "$LAT2V3_WORKDIR/Lat2V3-JetLink.onnx"
+          cmp Lat2V3-Mac-1/Lat2V3-R3.onnx "$LAT2V3_WORKDIR/Lat2V3-R3.onnx"
+      - name: Publish only the verified offline prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::Release exists. Refusing to overwrite."
+            exit 1
+          fi
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --prerelease --latest=false --title 'Tony Lat2V-3 R3 · Mac JetLink 0.11.2 離線測試版' \
+            --notes-file "$PKG/Release.md" dist/Lat2V3-Mac-1.zip dist/Lat2V3-Mac-2.zip dist/SHA256SUMS.txt
