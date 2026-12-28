@@ -9,6 +9,17 @@ import Foundation
 import JetlinkKit
 
 package enum NOOReplay {
+  // Select only a complete, known replay profile. Never translate a live offer.
+  private static func matches(_ hello: [String: Any]) -> Bool {
+    let token = "carrot_mac_noo_v8_replay_v1"
+    let old = "carrot_springbock_noo_v8_px422_bsd"
+    let latest = "carrot_springbock_noo_v8_px4225_bsd"
+    let rev425 = "4e49f4939dae55b89e26fe1405ece6fd6cab50d66d7602eb0c2592d4e1f7a5ce"
+    guard hello.count == 2, let weights = hello[token] as? String else { return false }
+    return (weights == CarrotPX.weights && hello[old] as? String == CarrotPX.spec)
+        || (weights == rev425 && hello[latest] as? String == CarrotPX.spec)
+  }
+
   private static func readExactly(_ count: Int, from input: FileHandle) throws -> Data {
     var result = Data()
     while result.count < count {
@@ -49,10 +60,7 @@ package enum NOOReplay {
       if kind == 1 {
         guard let object = try JSONSerialization.jsonObject(with: payload) as? [String: Any],
               let hello = object["client"] as? [String: Any],
-              hello["carrot_mac_noo_v8_replay_v1"] as? String == CarrotPX.weights,
-              hello["carrot_springbock_noo_v8_px422_bsd"] as? String == CarrotPX.spec,
-              hello["carrot_mac_px_app_v1"] == nil,
-              hello["carrot_parallax_v422_bsd"] == nil else { throw CarrotPX.Failure.invalid }
+              matches(hello) else { throw CarrotPX.Failure.invalid }
       }
       // The first HELLO can wait while the local worker verifies its model.
       let deadline = ProcessInfo.processInfo.systemUptime + 600

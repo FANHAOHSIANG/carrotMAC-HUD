@@ -9,7 +9,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-latest]
+        include:
+          - os: ubuntu-24.04
+            profile: '1221'
+          - os: ubuntu-24.04
+            profile: official
+          - os: macos-latest
+            profile: official
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -23,12 +29,19 @@ jobs:
         run: |
           set -euo pipefail
           swift --version
-          PYTHON312="$(command -v python)" bash 07-Springbock-NOO-v8.command --swift --test-relay
+          if [[ "${{ matrix.profile }}" == official ]]; then
+            PYTHON312="$(command -v python)" bash 07-Springbock-NOO-v8.command --official --swift --test-relay
+          else
+            PYTHON312="$(command -v python)" bash 07-Springbock-NOO-v8.command --swift --test-relay
+          fi
           python - <<'PYREPORT'
           import json
           from pathlib import Path
           report, = Path.home().glob('Springbock-NOO-v8.*/report.json')
           data = json.loads(report.read_text())
+          expected = ('4e49f4939dae55b89e26fe1405ece6fd6cab50d66d7602eb0c2592d4e1f7a5ce' if '${{ matrix.profile }}' == 'official'
+                      else 'a2d28a0e936c8de01b6d3f56378ec3ac31a79638b6229abf8743269e46c067e4')
+          assert data['px_sha256'] == expected
           assert data['swift_relay'] and data['frames'] == 9 and data['reconnect_checked']
           assert not data['ready_for_driving'] and not data['heads_executed'] and not data['usb_tested']
           PYREPORT

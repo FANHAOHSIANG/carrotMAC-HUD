@@ -33,10 +33,30 @@ def capture(task):
     return hashes, result
 
 
+def check_mismatch(relay, folder):
+    # A wrong revision must fail before child startup, not only in Python.
+    launcher = folder / 'must-not-run.command'
+    launcher.write_text('#!/bin/bash\ntouch "$0.started"\n')
+    launcher.chmod(0o700)
+    offer = link.offer()
+    pins = {'a2d28a0e936c8de01b6d3f56378ec3ac31a79638b6229abf8743269e46c067e4',
+            '4e49f4939dae55b89e26fe1405ece6fd6cab50d66d7602eb0c2592d4e1f7a5ce'}
+    pins.remove(offer['client'][link.CAP])
+    offer['client'][link.CAP] = pins.pop()
+    data = link.encode(offer)
+    with link.local_pair() as (client, child):
+        child.setblocking(True)
+        client.sendall(link.HEADER.pack(link.HELLO, 1, len(data)) + data)
+        proc = subprocess.run([relay, launcher], stdin=child, stderr=subprocess.PIPE, timeout=10)
+        if proc.returncode != 1 or b'NOO replay failed: invalid' not in proc.stderr or Path(str(launcher)+'.started').exists():
+            raise RuntimeError('Mismatched NOO weights reached the worker')
+
+
 def check(relay):
     reference, _ = capture(lambda: link.loopback(*graphs()))
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
+        check_mismatch(relay, folder)
         command = [sys.executable, str(Path(__file__).resolve()), sys.argv[1], '--worker']
         launcher = folder / 'fixture.command'
         launcher.write_text('#!/bin/bash\nset -eu\n[[ "$1" == --app-worker ]]\nexec ' + shlex.join(command) + '\n')
@@ -64,6 +84,7 @@ def check(relay):
                 or nav['eligible_turn_frames'] != 2 or nav['no_map_frames'] != 2 or not nav['reconnect_checked']):
             raise ValueError('Invalid SR108 report')
         print(json.dumps(dict(fixtures_only=True, synthetic_stock=True, synthetic_heads=True,
+                              capability=link.px.NOO_CAPABILITY, mismatched_revision_rejected=True,
                               identical_replies=len(actual), sr108_fixture_frames=nav['frames'],
                               turn_calls=result['turn_calls'], curb_calls=result['curb_calls'],
                               ready_for_driving=False, usb_tested=False)))

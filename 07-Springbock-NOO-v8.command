@@ -6,12 +6,18 @@ export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 unset PYTHONHOME PYTHONPATH
 export PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1 GIT_LFS_SKIP_SMUDGE=1 GIT_TERMINAL_PROMPT=0
 rev='305181c651a9b298ddcc8b1ba567d730840074cc'
+upstream='4b736d3d9b250f27b66f9008befa96fcea33f660'
 digest='74830595ed4276e9b897b3a38bb214f93fa58e684e1d1ccd3ee47241813e8be9'
 repo='https://github.com/FANHAOHSIANG/openpilot-carrot.git'
 url='https://upload.shind0.synology.me/models/carrot-parallax-v35-74830595ed4276e9/big_driving_supercombo.onnx'
 fail() { echo "$*" >&2; exit 2; }
 echo 'Springbock NOO v8 離線檢查，不連線至 C4、不會啟用控車。'
 root="$(cd "$(dirname "$0")" && pwd)"
+official=0
+if [[ "${1:-}" == --official ]]; then
+  official=1
+  shift
+fi
 swift=0
 if [[ "${1:-}" == --swift ]]; then
   swift=1
@@ -29,7 +35,7 @@ if [[ "${1:-}" == --sr108 ]]; then
   sr108="$2"
   shift 2
 fi
-[[ $# -le 2 ]] || fail '用法為 bash 07-Springbock-NOO-v8.command [--swift] [--sr108 匯出目錄 | 模型資料夾 [Springbock主模型.onnx]]'
+[[ $# -le 2 ]] || fail '用法為 bash 07-Springbock-NOO-v8.command [--official] [--swift] [--sr108 匯出目錄 | 模型資料夾 [Springbock主模型.onnx]]'
 bundle="${1:-}"
 if [[ $# -gt 0 ]]; then
   for name in turn.onnx curb.onnx sha256.json; do
@@ -55,19 +61,25 @@ work="$(mktemp -d "${TMPDIR:-/tmp}/CarrotMacPX.XXXXXXXX")"
 trap 'rm -rf -- "$work"' EXIT
 src="$work/src"
 echo "取得已固定版本的 NOO v8 程式 $rev"
-git init -q "$src"
-git -C "$src" remote add origin "$repo"
-git -C "$src" config remote.origin.promisor true
-git -C "$src" config remote.origin.partialclonefilter blob:none
-git -C "$src" sparse-checkout init --no-cone
-git -C "$src" sparse-checkout set --no-cone --stdin <<'SPARSE'
+checkout_pinned() {
+  local target="$1" remote="$2" commit="$3" paths="$4"
+  git init -q "$target"
+  git -C "$target" remote add origin "$remote"
+  git -C "$target" config remote.origin.promisor true
+  git -C "$target" config remote.origin.partialclonefilter blob:none
+  git -C "$target" sparse-checkout init --no-cone
+  git -C "$target" sparse-checkout set --no-cone --stdin < "$paths"
+  git -C "$target" fetch -q --depth=1 --filter=blob:none origin "$commit"
+  git -C "$target" checkout -q --detach "$commit"
+  [[ "$(git -C "$target" rev-parse HEAD)" == "$commit" ]] || fail '版本不符，已停止。'
+}
+cat > "$work/model-paths" <<'SPARSE'
 /third_party/jetlink/jetlink/
 /openpilot/selfdrive/modeld/parallax/
 /openpilot/selfdrive/modeld/model_catalog/parallax*.json
 /openpilot/selfdrive/modeld/constants.py
 /openpilot/selfdrive/modeld/parse_model_outputs.py
 /openpilot/common/jetlink_peer.py
-/tools/jetlink/research/
 /openpilot/selfdrive/modeld/model_catalog/noo-release.json
 /openpilot/selfdrive/modeld/jetlink/__init__.py
 /openpilot/selfdrive/modeld/jetlink/noo_readout.py
@@ -75,9 +87,18 @@ git -C "$src" sparse-checkout set --no-cone --stdin <<'SPARSE'
 /openpilot/selfdrive/modeld/jetlink/weights7.json
 /openpilot/selfdrive/modeld/jetlink/weights8.json
 SPARSE
-git -C "$src" fetch -q --depth=1 --filter=blob:none origin "$rev"
-git -C "$src" checkout -q --detach "$rev"
-[[ "$(git -C "$src" rev-parse HEAD)" == "$rev" ]] || fail '版本不符，已停止。'
+echo '/tools/jetlink/research/' > "$work/research-paths"
+if [[ "$official" == 1 ]]; then
+  echo "官方 carrot-wip 模型與傳輸程式，Parallax 4.2.25，版本 $upstream"
+  checkout_pinned "$src" https://github.com/ajouatom/openpilot.git "$upstream" "$work/model-paths"
+  checkout_pinned "$work/harness" "$repo" "$rev" "$work/research-paths"
+  mkdir -p "$src/tools/jetlink"
+  cp -R "$work/harness/tools/jetlink/research" "$src/tools/jetlink/research"
+else
+  echo '1221 測試版本，Parallax 4.2.2'
+  cat "$work/research-paths" >> "$work/model-paths"
+  checkout_pinned "$src" "$repo" "$rev" "$work/model-paths"
+fi
 "$python" -m venv "$work/venv"
 py="$work/venv/bin/python"
 entry="$src/tools/jetlink/research/mac_noo_link.py"

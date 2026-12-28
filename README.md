@@ -13,6 +13,16 @@
 
 開發測試可用 `bash 07-Springbock-NOO-v8.command --swift --test-relay`。完成 9 幀檢查後，另以測試替身逐幀比對 81 筆 Swift 回傳與直接回放的完整預測資料，並測試 6 筆合成 SR108 指令。只有這次額外的測試使用替身，數值與延遲不能用來評估導航品質。統計顯示在終端機，原有 report.json 仍只記錄 9 幀通訊檢查。
 
+### 官方 carrot-wip 與 1221 的配對
+
+加上第一個參數 `--official` 可在暫存目錄載入 [官方 4b736d3d9](https://github.com/ajouatom/openpilot/commit/4b736d3d9b250f27b66f9008befa96fcea33f660) 的 JetLink、Parallax 4.2.25 與 NOO v8 讀取程式，搭配上述固定版離線工具。省略此參數則保留 1221 的 Parallax 4.2.2。兩組的握手名稱與雜湊必須成對，傳輸測試會拒絕版本混用。下列指令不更新 C4 或已安裝的 Mac App。
+
+```bash
+bash 07-Springbock-NOO-v8.command --official --swift --test-relay
+```
+
+若要使用 SR108 樣本，將最後的 `--test-relay` 換成 `--sr108 "/匯出目錄"`。官方的轉向和路緣模型仍需另外取得可用於 Mac 的格式。
+
 ## Mac mini M4 的 Parallax V4.2.2 測試入口
 
 這個分支提供獨立的 `06-Parallax-Mac.command`，搭配 [C4 測試版 9d573d801](https://github.com/FANHAOHSIANG/openpilot-carrot/commit/9d573d801396f8d67d65260eefc43bd25788de35)。保留原本的 JetLink v0.11.2 與 HUD。執行 03 更新不會安裝或啟用 PX。
