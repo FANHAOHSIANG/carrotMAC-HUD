@@ -102,7 +102,11 @@ def acceleration_only():
 def main():
     data=read_config()
     names=list(THEME_NAMES)
-    t=THEMES[ask("HUD 風格",names,names[THEMES.index(theme_choice(data))])]
+    choice=ask("HUD 風格或診斷",names+["雷達診斷與自動記錄"],names[THEMES.index(theme_choice(data))])
+    if choice == len(names):
+        subprocess.run(["bash",str(Path(__file__).resolve().parents[1]/"06-Radar.command")],check=True)
+        return
+    t=THEMES[choice]
     modes=["沿用原版","自動（無導航監控／有導航導航）","固定監控","固定導航"]
     current=panel_choice(data) if t==theme_choice(data) else ("legacy" if t=="original" else "auto")
     panel=PANEL_MODES[ask("右側資訊",modes,modes[PANEL_MODES.index(current)])]
