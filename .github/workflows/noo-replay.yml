@@ -1,0 +1,25 @@
+name: Mac JetLink NOO replay
+on:
+  push:
+    branches: [test/mac-springbock-noo-v8-20261224]
+permissions:
+  contents: read
+jobs:
+  mac-relay:
+    runs-on: macos-15
+    timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Compile the pinned JetlinkKit server with the local relay
+        run: |
+          set -eu
+          swift --version
+          python scripts/build_noo_replay.py "$RUNNER_TEMP"
+          test -x "$RUNNER_TEMP/noo-replay"
