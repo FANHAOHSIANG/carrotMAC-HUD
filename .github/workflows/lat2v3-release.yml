@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
-      LAT2V3_WORKDIR: ${{ runner.temp }}/models
+      LAT2V3_WORKDIR: ${{ github.workspace }}/.r1-models
       PKG: tools/lat2v3/release
       TAG: lat2v3-mac-jetlink-r1
     steps:
