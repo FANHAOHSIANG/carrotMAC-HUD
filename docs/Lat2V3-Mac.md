@@ -46,6 +46,18 @@ bash tools/lat2v3/mac_graph.sh "$JETLINK" "$D"
 
 Protocol 3 記憶體測試核對了 393,272 位元組輸入，以及移除隱藏狀態後的 8,292 位元組回覆，包含 2,068 個浮點值。沒有完成連續伺服器測試。實體 M4 延遲、Core ML / ANE 實際運算分配、USB 傳輸、C4 切換、故障恢復和駕駛行為都尚未驗證。不要把引擎載入成功當作已達 20 Hz。
 
+### Swift 模型準備檢查
+
+用 Swift 6.2.3 在 Linux x86-64 編譯此分支的 PrepareGraph.swift，直接使用指定 Jetlink 版本的 JetlinkONNX 和 JetlinkLog。三個布局均成功輸出，另以 ONNX checker 檢查五個輸出檔案，全部通過。
+
+| JetLink 運算配置 | 模型 | 視覺權重位元組 | 決策權重位元組 | 整體權重位元組 |
+|---|---|---:|---:|---:|
+| ane | 原始 R3 | 698,569,800 | 67,910,740 | — |
+| ane-both | 原始 R3 | 698,569,896 | 68,573,010 | — |
+| coreml | FP32 相容版 | — | — | 766,475,732 |
+
+這是跨平台的模型格式檢查。未呼叫 Apple Core ML 編譯器，沒有量測 Mac 上的延遲或 Neural Engine 使用率。六幀逐值比對涵蓋整張 FP32 圖，沒有涵蓋 ANE 分段圖。
+
 [來源與授權](../tools/lat2v3/NOTICE.txt) ｜ [授權檔案](../tools/lat2v3/licenses)
 
 This software is licensed under a custom license requiring permission for use.
