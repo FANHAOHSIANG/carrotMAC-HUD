@@ -118,6 +118,29 @@ class FileTests(unittest.TestCase):
             self.assertNotIn("private", p.name)
             self.assertEqual(json.loads(p.read_text())[2]["gear"], "R")
 
+    def test_partial_last_message(self):
+        path = self.root / "rlog.zst"
+        msg = car().to_bytes()
+        for n in (3, 8, len(msg)-8):
+            path.write_bytes(zstandard.ZstdCompressor().compress(msg + msg[:n]))
+            rows = list(map(json.loads, convert(path, self.out).read_text().splitlines()))
+            self.assertEqual(rows[0][1], "carState")
+            self.assertEqual(rows[1], [42, "incomplete", {"discardedBytes": n}])
+        path.write_bytes(zstandard.ZstdCompressor().compress(msg[:8]))
+        with self.assertRaises(ValueError):
+            convert(path, self.out)
+
+    def test_bad_member_does_not_hide_later_segments(self):
+        f = self.root / "logs.zip"
+        with ZipFile(f, "w") as z:
+            z.writestr("bad/rlog.zst", b"invalid")
+            z.writestr("valid/rlog.zst", zstandard.ZstdCompressor().compress(car().to_bytes()))
+        done = set()
+        with self.assertRaises(ValueError):
+            import_one(f, self.out, "1", done, lambda: None)
+        self.assertEqual(done, {"1-1"})
+        self.assertEqual(len(paths(self.out)), 1)
+
     def test_live_rotation(self):
         c = Collector(self.out)
         self.addCleanup(c.close)

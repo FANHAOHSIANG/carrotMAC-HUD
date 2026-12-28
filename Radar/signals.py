@@ -93,6 +93,26 @@ def snapshot(data, now):
     return sorted(rows, key=lambda r: r[0])
 
 
+def complete_prefix(raw):
+    """End of the last whole Cap'n Proto message. Never resync past damaged data."""
+    pos = 0
+    while pos + 8 <= len(raw):
+        n = struct.unpack_from("<I", raw, pos)[0] + 1
+        if n >= 512:
+            raise ValueError("invalid segment count")
+        # Size table is padded to a whole 64-bit word.
+        data = pos + ((n + 2) // 2) * 8
+        if data > len(raw):
+            break
+        end = data + 8 * sum(struct.unpack_from(f"<{n}I", raw, pos+4))
+        if end > len(raw):
+            break
+        pos = end
+    if not pos:
+        raise ValueError("no complete messages")
+    return pos
+
+
 def recorded(path):
     """Bound decompressed input. Read only local user-selected rlog segments."""
     import zstandard
@@ -102,7 +122,14 @@ def recorded(path):
             raw = stream.read(limit+1)
     if len(raw) > limit:
         raise ValueError("rlog segment too large")
+    end = complete_prefix(raw)
+    tail = len(raw)-end
+    raw = raw[:end]
+    last = None
     for event in WIRE.Event.read_multiple_bytes(raw):
         if event.kind in (4, 21, 129):
             for key, value in decode(event):
-                yield event.ns, key, value
+                last = event.ns
+                yield last, key, value
+    if tail and last is not None:
+        yield last, "incomplete", {"discardedBytes": tail}

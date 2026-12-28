@@ -146,13 +146,12 @@ def sources(path):
             raise ValueError("expected 1 to 100 rlogs")
         for number, entry in enumerate(logs):
             # Never extract a user-supplied pathname or touch images in the archive.
-            if entry.file_size > 96 * 1024 * 1024:
-                raise ValueError("compressed segment too large")
             yield number, (archive, entry), entry.filename
 
 
 def import_one(path, folder, token, done, save_index):
     count = 0
+    failed = 0
     for number, source, name in sources(path):
         part = f"{token}-{number}"
         if part in done:
@@ -161,18 +160,30 @@ def import_one(path, folder, token, done, save_index):
             raise OSError("low disk space")
         match = re.search(r"--(\d{1,6})(?:/|--)rlog\.zst$", name)
         segment = "-s" + match[1] if match else ""
-        if isinstance(source, tuple):
-            archive, entry = source
-            with tempfile.TemporaryDirectory(dir=folder) as td:
-                tmp = Path(td) / "rlog.zst"
-                with archive.open(entry) as src, tmp.open("xb") as dest:
-                    shutil.copyfileobj(src, dest)
-                convert(tmp, folder, segment)
-        else:
-            convert(source, folder, segment)
+        try:
+            if isinstance(source, tuple):
+                archive, entry = source
+                if entry.file_size > 96 * 1024 * 1024:
+                    raise ValueError("compressed segment too large")
+                with tempfile.TemporaryDirectory(dir=folder) as td:
+                    tmp = Path(td) / "rlog.zst"
+                    with archive.open(entry) as src, tmp.open("xb") as dest:
+                        shutil.copyfileobj(src, dest)
+                    convert(tmp, folder, segment)
+            else:
+                convert(source, folder, segment)
+        except OSError:
+            raise
+        except Exception:
+            if not isinstance(source, tuple):
+                raise
+            failed += 1
+            continue
         count += 1
         done.add(part)
         save_index()
+    if failed:
+        raise ValueError(f"{failed} unreadable archive entries")
     return count
 
 
@@ -208,7 +219,7 @@ def imports(watch, collector):
                     collector.import_status = f"已匯入 {n} 段，請更新清單選取回放"
                 except Exception as exc:
                     failed.add(token)
-                    collector.import_status = "匯入失敗，請檢查檔案及空間後重啟 "+type(exc).__name__
+                    collector.import_status = "部分或全部匯入失敗，請更新清單，檢查檔案與空間後重啟 "+type(exc).__name__
         except OSError:
             collector.import_status = "無法存取匯入資料夾"
 

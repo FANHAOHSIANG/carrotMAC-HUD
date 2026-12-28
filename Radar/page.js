@@ -179,6 +179,8 @@ async function select(){
     if(id!==epoch)return;
     if(!data.trim())throw Error();
     rows=data.trim().split("\n").map(v=>JSON.parse(v)).sort((a,b)=>a[0]-b[0]);
+    const tail=rows.find(r=>r[1]==="incomplete");
+    if(tail)text("err","尾端資料不完整，已略過最後 "+tail[2].discardedBytes+" bytes，僅回放完整訊息。");
     start=rows[0][0];
     el("seek").max=(rows[rows.length-1][0]-start)/1e9;
     markers();compareSides();el("seek").value=0;el("playbar").hidden=el("save").hidden=false;
