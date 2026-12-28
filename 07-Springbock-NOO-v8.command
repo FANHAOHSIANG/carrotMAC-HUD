@@ -5,13 +5,19 @@ umask 077
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 unset PYTHONHOME PYTHONPATH
 export PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1 GIT_LFS_SKIP_SMUDGE=1 GIT_TERMINAL_PROMPT=0
-rev='3bd22e8bb3a0ca3b30bb6bc8b0ac18b321ac294c'
+rev='d0a95825f0fbcde7ad34c82a573b29455ea53b06'
 digest='74830595ed4276e9b897b3a38bb214f93fa58e684e1d1ccd3ee47241813e8be9'
 repo='https://github.com/FANHAOHSIANG/openpilot-carrot.git'
 url='https://upload.shind0.synology.me/models/carrot-parallax-v35-74830595ed4276e9/big_driving_supercombo.onnx'
 fail() { echo "$*" >&2; exit 2; }
 echo 'Springbock NOO v8 離線檢查，不連線至 C4、不會啟用控車。'
-[[ $# -le 2 ]] || fail '用法為 bash 07-Springbock-NOO-v8.command [模型資料夾 [Springbock主模型.onnx]]'
+root="$(cd "$(dirname "$0")" && pwd)"
+swift=0
+if [[ "${1:-}" == --swift ]]; then
+  swift=1
+  shift
+fi
+[[ $# -le 2 ]] || fail '用法為 bash 07-Springbock-NOO-v8.command [--swift] [模型資料夾 [Springbock主模型.onnx]]'
 bundle="${1:-}"
 if [[ $# -gt 0 ]]; then
   for name in turn.onnx curb.onnx sha256.json; do
@@ -21,7 +27,7 @@ if [[ $# -gt 0 ]]; then
     [[ -f "$2" ]] || fail '找不到指定的 Springbock 主模型。'
   fi
 else
-  echo '未指定 turn.onnx 和 curb.onnx，這次只驗證封包與路線有效期。'
+  echo '未指定 turn.onnx 和 curb.onnx，這次只驗證 JetLink 回傳、導航有效期與重新連線。'
 fi
 [[ "$(uname -s)" == Darwin && "$(uname -m)" == arm64 ]] || fail '需要原生 Apple Silicon Mac，請勿使用 Rosetta。'
 python="${PYTHON312:-python3.12}"
@@ -56,12 +62,21 @@ git -C "$src" checkout -q --detach "$rev"
 [[ "$(git -C "$src" rev-parse HEAD)" == "$rev" ]] || fail '版本不符，已停止。'
 "$python" -m venv "$work/venv"
 py="$work/venv/bin/python"
-entry="$src/tools/jetlink/research/mac_noo_v8.py"
+entry="$src/tools/jetlink/research/mac_noo_link.py"
+run_replay() {
+  if [[ "$swift" == 1 ]]; then
+    echo '正在暫存目錄編譯 JetLink 0.11.2 的 Mac 傳輸程式，保留已安裝的 App。'
+    "$py" "$root/scripts/build_noo_replay.py" "$work"
+    "$py" "$entry" --relay "$work/noo-replay" "$@"
+  else
+    "$py" "$entry" "$@"
+  fi
+}
 out="$(mktemp -d "$HOME/Springbock-NOO-v8.XXXXXXXX")"
 echo "通過後的統計報告會放在 $out/report.json"
 if [[ -z "$bundle" ]]; then
   "$py" -m pip install --disable-pip-version-check --only-binary=:all: 'numpy==2.5.5'
-  "$py" "$entry" --report "$out/report.json"
+  run_replay --report "$out/report.json"
   echo '封包測試通過。尚未執行轉向與路緣模型，不能啟用 NOO v8。'
   exit 0
 fi
@@ -94,5 +109,5 @@ else
   fi
 fi
 verify_model "$model" || fail "模型驗證失敗，未覆寫檔案 $model"
-"$py" "$entry" --bundle "$bundle" --model "$model" --report "$out/report.json"
+run_replay --bundle "$bundle" --model "$model" --report "$out/report.json"
 echo '已執行兩個模型的離線測試。未驗證實車行為、Jetson 數值對照或 USB 延遲。'
