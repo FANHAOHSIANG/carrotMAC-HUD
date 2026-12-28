@@ -5,7 +5,7 @@ umask 077
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 unset PYTHONHOME PYTHONPATH
 export PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1 GIT_LFS_SKIP_SMUDGE=1 GIT_TERMINAL_PROMPT=0
-rev='305181c651a9b298ddcc8b1ba567d730840074cc'
+rev='049a7362d591a8af032484d3d33c5da31ae666c5'
 upstream='4b736d3d9b250f27b66f9008befa96fcea33f660'
 digest='74830595ed4276e9b897b3a38bb214f93fa58e684e1d1ccd3ee47241813e8be9'
 repo='https://github.com/FANHAOHSIANG/openpilot-carrot.git'
@@ -28,6 +28,7 @@ verify_relay=0
 if [[ "${1:-}" == --test-relay ]]; then
   [[ "$swift" == 1 && $# -eq 1 ]] || fail '測試替身只限 --swift --test-relay，不可混用其他參數。'
   verify_relay=1
+  export OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1
   shift
 fi
 if [[ "${1:-}" == --sr108 ]]; then

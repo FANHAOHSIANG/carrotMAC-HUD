@@ -76,6 +76,9 @@ package enum NOOReplay {
           break
         } catch CarrotPX.Failure.warming {
           guard kind == 1 && ProcessInfo.processInfo.systemUptime < deadline else { throw CarrotPX.Failure.expired }
+        } catch CarrotPX.Failure.expired {
+          FileHandle.standardError.write(Data("JetLink replay exceeded the exchange deadline at request \(seq), type \(kind)\n".utf8))
+          throw CarrotPX.Failure.expired
         }
       }
     }

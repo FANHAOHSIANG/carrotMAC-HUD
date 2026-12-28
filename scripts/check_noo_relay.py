@@ -17,7 +17,7 @@ from test_mac_noo_link import export_samples
 
 def worker():
     with socket.socket(fileno=0) as sock:
-        link.serve(sock, link.LocalSession(*graphs()))
+        link.serve(sock, link.LocalSession(*graphs()), preflight=True)
 
 
 def capture(task):
@@ -85,6 +85,7 @@ def check(relay):
             raise ValueError('Invalid SR108 report')
         print(json.dumps(dict(fixtures_only=True, synthetic_stock=True, synthetic_heads=True,
                               capability=link.px.NOO_CAPABILITY, mismatched_revision_rejected=True,
+                              discarded_warmup_frames=link.WARMUP_FRAMES,
                               identical_replies=len(actual), sr108_fixture_frames=nav['frames'],
                               turn_calls=result['turn_calls'], curb_calls=result['curb_calls'],
                               ready_for_driving=False, usb_tested=False)))
