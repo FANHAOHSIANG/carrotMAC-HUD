@@ -1,0 +1,73 @@
+name: Mac model replay
+on:
+  push:
+    branches: [test/cloud-mac-sim-20261229]
+    paths: ['.github/workflows/cloud-model.yml', 'scripts/cloud_model.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  replay:
+    if: github.event.repository.private == false
+    runs-on: macos-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {model: small, backend: cpu}
+          - {model: springbok, backend: cpu}
+          - {model: small, backend: metal}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: hypery11/openpilot-gta6
+          ref: fff381bb15705a3bf3f4fef7778ff0880c5ac6e7
+          path: simulator
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86
+        with:
+          enable-cache: false
+      - name: Locked environment and public model
+        working-directory: simulator
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          mkdir ../results
+          uv sync --python 3.12 --frozen
+          if [[ "${{ matrix.model }}" == small ]]; then
+            url=https://huggingface.co/buckets/commaai/openpilot-lfs/resolve/sha256/962396e7909556af6a9c7bfb7ad6db01a8d2c8da0760379eb71efda004cb3548
+          else
+            url=https://huggingface.co/commaai/openpilot_driving_models/resolve/main/96459b27-133d-440c-9c50-3eb0f95bcb58/32768/big_driving_supercombo.onnx
+          fi
+          curl --fail --silent --show-error -L --retry 3 --max-time 300 -o drive.onnx "$url"
+          shasum -a 256 drive.onnx
+      - name: Resolve tinygrad from openpilot v1.0
+        if: matrix.backend == 'metal'
+        run: |
+          set -euo pipefail
+          git init -q op
+          git -C op fetch -q --no-tags --filter=blob:none --depth=1 https://github.com/commaai/openpilot.git 8773a6b3f7a92479638e2e97829a10d067f61e27
+          tg=$(git -C op rev-parse FETCH_HEAD:tinygrad_repo)
+          echo "$tg" | tee results/tinygrad.txt
+          git init -q tg
+          git -C tg fetch -q --no-tags --depth=1 https://github.com/tinygrad/tinygrad.git "$tg"
+          git -C tg checkout -q --detach "$tg"
+      - name: Run real model against synthetic frames
+        working-directory: simulator
+        env:
+          PYTHONPATH: ${{ github.workspace }}/simulator:${{ github.workspace }}/tg
+          DEV: METAL
+          JIT: 2
+          HCQ_RUNTIME_DEV: CPU:CLANG
+        run: .venv/bin/python -u ../scripts/cloud_model.py ${{ matrix.model }} ${{ matrix.backend }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: replay-${{ matrix.model }}-${{ matrix.backend }}
+          path: results/
+          retention-days: 3
+          if-no-files-found: warn
