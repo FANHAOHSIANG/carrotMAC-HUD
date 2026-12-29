@@ -1,0 +1,108 @@
+name: Mac exit PRE and closed loop
+on:
+  push:
+    branches: [test/cloud-mac-sim-20261229]
+    paths: ['.github/workflows/exit-loop.yml', 'scripts/exit_lab/**']
+permissions:
+  contents: read
+jobs:
+  offline:
+    if: github.event.repository.private == false
+    runs-on: macos-latest
+    timeout-minutes: 18
+    env:
+      PYTEST_ADDOPTS: '-c /dev/null --noconftest'
+      GIT_LFS_SKIP_SMUDGE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: FANHAOHSIANG/openpilot-carrot
+          ref: 1186b9c5a8b1d29f7a37be7f1d81f0afcef3c6a7
+          path: hud
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /openpilot/__init__.py
+            /openpilot/selfdrive/carrot/*.py
+            /openpilot/selfdrive/carrot/tests/*.py
+            /openpilot/selfdrive/controls/lib/curve_centering.py
+            /openpilot/selfdrive/controls/controlsd.py
+            /openpilot/selfdrive/controls/tests/test_curve_centering.py
+            /openpilot/selfdrive/modeld/constants.py
+            /openpilot/common/constants.py
+            /openpilot/cereal/
+            /opendbc_repo/opendbc/car/car.capnp
+            /openpilot/tools/curve_centering_v15*.py
+            /tools/check_pre_adjust_portable.py
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: FANHAOHSIANG/openpilot-carrot
+          ref: 30ffe9af2a2961e340f174b8206d485a1bec54b1
+          path: long
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /openpilot/__init__.py
+            /openpilot/selfdrive/carrot/*.py
+            /openpilot/selfdrive/carrot/tests/*.py
+            /openpilot/selfdrive/controls/lib/curve_centering.py
+            /openpilot/selfdrive/controls/controlsd.py
+            /openpilot/selfdrive/controls/tests/test_curve_centering.py
+            /openpilot/selfdrive/modeld/constants.py
+            /openpilot/common/constants.py
+            /openpilot/cereal/
+            /opendbc_repo/opendbc/car/car.capnp
+            /openpilot/tools/curve_centering_v15*.py
+            /tools/check_pre_adjust_portable.py
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Prepare offline test environment
+        run: |
+          uname -m
+          python -m pip install numpy pycapnp psutil aiohttp pytest pytest-asyncio
+          git -C hud rev-parse HEAD
+          git -C long rev-parse HEAD
+      - name: Run pinned baseline before applying bench patches
+        run: |
+          for d in hud long; do
+            (cd "$d" && export PYTHONPATH="$PWD" && python ../scripts/cloud_pre_curve.py pre && python tools/check_pre_adjust_portable.py)
+          done
+      - name: Check and apply PRE candidates to ephemeral worktrees
+        run: |
+          for d in hud long; do
+            git -C "$d" apply --check "../scripts/exit_lab/$d.patch"
+            git -C "$d" apply "../scripts/exit_lab/$d.patch"
+            git -C "$d" diff --stat
+          done
+      - name: Exit arbitration and published speed (hud)
+        working-directory: hud
+        run: |
+          export PYTHONPATH="$PWD"
+          python ../scripts/exit_lab/check_service.py
+          python -m pytest -q openpilot/selfdrive/carrot/tests/test_pre_advisory_guard.py
+          python tools/check_pre_adjust_portable.py
+      - name: Exit arbitration and published speed (long)
+        working-directory: long
+        run: |
+          export PYTHONPATH="$PWD"
+          python ../scripts/exit_lab/check_service.py
+          python -m pytest -q openpilot/selfdrive/carrot/tests/test_pre_advisory_guard.py
+          python tools/check_pre_adjust_portable.py
+      - name: Compare closed-loop traces on both branches
+        if: ${{ !cancelled() }}
+        run: |
+          for d in hud long; do
+            (cd "$d" && export PYTHONPATH="$PWD" && python -m pytest -q openpilot/selfdrive/controls/tests/test_curve_centering.py && python -m openpilot.tools.curve_centering_v15_control_regression)
+          done
+          (cd hud && python ../scripts/exit_lab/closed_loop.py ../results/hud)
+          (cd long && python ../scripts/exit_lab/closed_loop.py ../results/long ../results/hud/metrics.json)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: synthetic-centering-traces
+          path: results/
+          retention-days: 7
+          if-no-files-found: error
