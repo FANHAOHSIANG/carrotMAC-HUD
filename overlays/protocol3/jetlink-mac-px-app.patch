@@ -248,3 +248,26 @@ diff --git a/JetlinkKit/Tests/JetlinkServerTests/CarrotHUDTests.swift b/JetlinkK
      try deliver(CarrotHUD.hudType, 1, payload)
      #expect(link.replies.isEmpty)
      #expect(!FileManager.default.fileExists(atPath: path.path))
+diff --git a/JetlinkKit/Sources/JetlinkTRT/TensorRT.swift b/JetlinkKit/Sources/JetlinkTRT/TensorRT.swift
+--- a/JetlinkKit/Sources/JetlinkTRT/TensorRT.swift
++++ b/JetlinkKit/Sources/JetlinkTRT/TensorRT.swift
+@@ -136,14 +136,17 @@
+   /// One shim call, with room for its reason; anything but JL_TRT_OK throws.
+   @inline(__always)
+   func check(capacity: Int = 512, _ call: (UnsafeMutablePointer<CChar>, Int) -> Int32) throws(TrtError) {
+-    try withUnsafeTemporaryAllocation(of: CChar.self, capacity: capacity) { (err) throws(TrtError) in
++    // Swift 6.2's temporary allocation overload erases the closure's typed error.
++    let failure: TrtError? = withUnsafeTemporaryAllocation(of: CChar.self, capacity: capacity) { err in
+       err[0] = 0
+       let rc = call(err.baseAddress!, err.count)
+       guard rc == JL_TRT_OK else {
+         let message = String(cString: err.baseAddress!)
+-        throw TrtError(code: rc, message.isEmpty ? "TensorRT shim error \(rc)" : message)
++        return TrtError(code: rc, message.isEmpty ? "TensorRT shim error \(rc)" : message)
+       }
++      return nil
+     }
++    if let failure { throw failure }
+   }
+ }
+ 
