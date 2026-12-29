@@ -305,3 +305,79 @@ diff --git a/JetlinkKit/Tests/JetlinkRegistryTests/ConformanceTests.swift b/Jetl
        }
        #expect(index.default == expected["default"]?.string, "\(name)")
        #expect(index.models == models, "\(name)")
+diff --git a/JetlinkKit/Tests/JetlinkONNXTests/TFLiteReference.swift b/JetlinkKit/Tests/JetlinkONNXTests/TFLiteReference.swift
+--- a/JetlinkKit/Tests/JetlinkONNXTests/TFLiteReference.swift
++++ b/JetlinkKit/Tests/JetlinkONNXTests/TFLiteReference.swift
+@@ -342,7 +342,17 @@
+       let units = shape(o.inputs[1])[0]
+       let k = shape(o.inputs[1])[1]
+       let bias = o.inputs.count > 2 && o.inputs[2] >= 0 ? try get(o.inputs[2]) : [Float](repeating: 0, count: units)
+-      return (0..<(x.count / k)).flatMap { r in (0..<units).map { u in (0..<k).reduce(bias[u]) { $0 + x[r * k + $1] * w[u * k + $1] } } }
++      var result: [Float] = []
++      for r in 0..<(x.count / k) {
++        for u in 0..<units {
++          var sum: Float = bias[u]
++          for t in 0..<k {
++            sum += x[r * k + t] * w[u * k + t]
++          }
++          result.append(sum)
++        }
++      }
++      return result
+     case "BATCH_MATMUL":
+       let y = try get(o.inputs[1])
+       let ys = shape(o.inputs[1])
+@@ -352,15 +362,23 @@
+       let batchShape = Array(outShape.dropLast(2))
+       let xb = Array(inShape.dropLast(2))
+       let yb = Array(ys.dropLast(2))
+-      return Self.indices(batchShape.isEmpty ? [1] : batchShape).flatMap { bi -> [Float] in
+-        let b = batchShape.isEmpty ? [] : bi
++      var result: [Float] = []
++      for bi in Self.indices(batchShape.isEmpty ? [1] : batchShape) {
++        let b: [Int] = batchShape.isEmpty ? [] : bi
+         let xo = batchOffset(b, xb) * m * k
+         let yo = batchOffset(b, yb) * ys[ys.count - 2] * ys[ys.count - 1]
+-        return (0..<(m * n)).map { e in
+-          let (i, j) = (e / n, e % n)
+-          return (0..<k).reduce(Float(0)) { $0 + x[xo + i * k + $1] * y[yo + (adjY ? j * k + $1 : $1 * n + j)] }
+-        }
+-      }
++        for i in 0..<m {
++          for j in 0..<n {
++            var sum: Float = 0
++            for t in 0..<k {
++              let yIndex = adjY ? j * k + t : t * n + j
++              sum += x[xo + i * k + t] * y[yo + yIndex]
++            }
++            result.append(sum)
++          }
++        }
++      }
++      return result
+     case "CONV_2D", "DEPTHWISE_CONV_2D":
+       return try conv(o, x, inShape, outShape)
+     case "GATHER":
+diff --git a/JetlinkKit/Tests/JetlinkONNXTests/LiteRTLoweringTests.swift b/JetlinkKit/Tests/JetlinkONNXTests/LiteRTLoweringTests.swift
+--- a/JetlinkKit/Tests/JetlinkONNXTests/LiteRTLoweringTests.swift
++++ b/JetlinkKit/Tests/JetlinkONNXTests/LiteRTLoweringTests.swift
+@@ -509,8 +509,17 @@
+     for start in stride(from: 0, to: x.count, by: inner) {
+       let row = x[start..<(start + inner)].map { Double($0) }
+       let mean = row.reduce(0, +) / Double(inner)
+-      let invStd = 1 / (row.map { ($0 - mean) * ($0 - mean) }.reduce(0, +) / Double(inner) + epsilon).squareRoot()
+-      y += row.indices.map { Float((row[$0] - mean) * invStd * Double(scale[$0]) + Double(bias?[$0] ?? 0)) }
++      let squared: [Double] = row.map { value in
++        let delta = value - mean
++        return delta * delta
++      }
++      let variance: Double = squared.reduce(0.0, +) / Double(inner)
++      let invStd: Double = 1.0 / (variance + epsilon).squareRoot()
++      for i in row.indices {
++        let normalized = (row[i] - mean) * invStd
++        let shift = Double(bias?[i] ?? 0)
++        y.append(Float(normalized * Double(scale[i]) + shift))
++      }
+       means.append(Float(mean))
+       invStds.append(Float(invStd))
+     }
