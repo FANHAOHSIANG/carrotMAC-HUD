@@ -49,8 +49,10 @@ jobs:
         working-directory: tree
         run: |
           PYTEST_ADDOPTS='-c /dev/null --noconftest' python tools/check_pre_adjust_portable.py
-          python -m unittest openpilot.selfdrive.carrot.tests.test_pre_advisory_guard openpilot.selfdrive.carrot.server.features.sr108.test_ramp116
+          python -m unittest openpilot.selfdrive.carrot.tests.test_pre_advisory_guard
+          PYTHONPATH="$PYTHONPATH:$PWD/openpilot/selfdrive/carrot/server/features" python -m unittest sr108.test_ramp116 sr108.test_shadow116
       - name: Isolated lateral controller and publication
+        if: ${{ !cancelled() }}
         working-directory: tree
         run: |
           python tools/signal_validation/run.py \
