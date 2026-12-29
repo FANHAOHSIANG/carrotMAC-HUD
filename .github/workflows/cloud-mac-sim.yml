@@ -1,0 +1,72 @@
+name: Cloud Mac simulator
+on:
+  push:
+    branches: ['test/cloud-mac-sim-20261229']
+    paths:
+      - '.github/workflows/cloud-mac-sim.yml'
+      - 'scripts/cloud_mac_sim.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  simulate:
+    if: github.event.repository.private == false
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Inspect Apple Silicon and Metal
+        run: |
+          mkdir -p results
+          uname -sm | tee results/host.txt
+          sw_vers | tee -a results/host.txt
+          test "$(uname -m)" = arm64
+          cat > "$RUNNER_TEMP/probe.swift" <<'SWIFT'
+          import Metal
+          if let gpu = MTLCreateSystemDefaultDevice(), let queue = gpu.makeCommandQueue(),
+             let buffer = queue.makeCommandBuffer() {
+              buffer.commit()
+              buffer.waitUntilCompleted()
+              print("Metal device: \(gpu.name), command completed: \(buffer.status == .completed)")
+          } else {
+              print("Metal device/queue unavailable")
+          }
+          SWIFT
+          (swift "$RUNNER_TEMP/probe.swift" || echo 'Metal probe inconclusive') | tee results/metal.txt
+          cat results/host.txt results/metal.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: hypery11/openpilot-gta6
+          ref: fff381bb15705a3bf3f4fef7778ff0880c5ac6e7
+          path: simulator
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86
+        with:
+          enable-cache: false
+      - name: Install locked simulator on Python 3.12
+        working-directory: simulator
+        run: |
+          git rev-parse HEAD | tee ../results/version.txt
+          uv sync --python 3.12 --frozen
+      - name: Render and verify straight and curved road
+        working-directory: simulator
+        env:
+          PYTHONPATH: ${{ github.workspace }}/simulator
+        run: .venv/bin/python ../scripts/cloud_mac_sim.py ../results
+      - name: Run upstream stuck recovery scenarios
+        working-directory: simulator
+        run: |
+          set -eo pipefail
+          .venv/bin/python tools/recovery_sim.py | tee ../results/recovery.txt
+          echo '### Recovery benchmark (separate from road rendering)' >> "$GITHUB_STEP_SUMMARY"
+          sed 's/^/    /' ../results/recovery.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Save synthetic output
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mac-simulator-results
+          path: results/
+          retention-days: 1
+          if-no-files-found: error
