@@ -1,0 +1,137 @@
+name: C4 exit and V15 release checks
+on:
+  push:
+    branches: [test/cloud-mac-sim-20261229]
+    paths: ['.github/workflows/exit-v15.yml', 'scripts/exit_v15/**']
+permissions:
+  contents: read
+jobs:
+  offline:
+    if: github.event.repository.private == false
+    runs-on: macos-latest
+    timeout-minutes: 18
+    env:
+      PYTEST_ADDOPTS: '-c /dev/null --noconftest'
+      GIT_LFS_SKIP_SMUDGE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: FANHAOHSIANG/openpilot-carrot
+          ref: 1186b9c5a8b1d29f7a37be7f1d81f0afcef3c6a7
+          path: hud
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /openpilot/__init__.py
+            /docs/carrot_navi_7714_branch_comparison.md
+            /docs/shared_pre_adjust_zh_TW.md
+            /openpilot/selfdrive/carrot/EXIT_PRE116.md
+            /openpilot/selfdrive/carrot/*.py
+            /openpilot/selfdrive/carrot/server/features/sr108/*.py
+            /openpilot/selfdrive/navigation/*.py
+            /openpilot/common/big_model_catalog.py
+            /openpilot/common/jetson_model.py
+            /openpilot/selfdrive/modeld/jetlink/*.py
+            /openpilot/selfdrive/modeld/jetlink/*.json
+            /third_party/jetlink/jetlink/*.py
+            /openpilot/selfdrive/carrot/tests/*.py
+            /openpilot/selfdrive/controls/lib/curve_centering.py
+            /openpilot/selfdrive/controls/controlsd.py
+            /openpilot/selfdrive/controls/tests/test_curve_centering.py
+            /openpilot/selfdrive/modeld/constants.py
+            /openpilot/common/constants.py
+            /openpilot/cereal/
+            /opendbc_repo/opendbc/car/car.capnp
+            /openpilot/tools/curve_centering_v15*.py
+            /tools/check_pre_adjust_portable.py
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: FANHAOHSIANG/openpilot-carrot
+          ref: 30ffe9af2a2961e340f174b8206d485a1bec54b1
+          path: long
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /openpilot/__init__.py
+            /docs/carrot_navi_7714_branch_comparison.md
+            /docs/shared_pre_adjust_zh_TW.md
+            /openpilot/selfdrive/carrot/EXIT_PRE116.md
+            /openpilot/selfdrive/carrot/*.py
+            /openpilot/selfdrive/carrot/server/features/sr108/*.py
+            /openpilot/selfdrive/navigation/*.py
+            /openpilot/common/big_model_catalog.py
+            /openpilot/common/jetson_model.py
+            /openpilot/selfdrive/modeld/jetlink/*.py
+            /openpilot/selfdrive/modeld/jetlink/*.json
+            /third_party/jetlink/jetlink/*.py
+            /openpilot/selfdrive/carrot/tests/*.py
+            /openpilot/selfdrive/controls/lib/curve_centering.py
+            /openpilot/selfdrive/controls/controlsd.py
+            /openpilot/selfdrive/controls/tests/test_curve_centering.py
+            /openpilot/selfdrive/modeld/constants.py
+            /openpilot/common/constants.py
+            /openpilot/cereal/
+            /opendbc_repo/opendbc/car/car.capnp
+            /openpilot/tools/curve_centering_v15*.py
+            /tools/check_pre_adjust_portable.py
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Prepare offline test environment
+        run: |
+          uname -m
+          python -m pip install numpy pycapnp psutil aiohttp pytest pytest-asyncio
+          git -C hud rev-parse HEAD
+          git -C long rev-parse HEAD
+      - name: Run both original revisions and verify candidate file hashes
+        run: |
+          set -euo pipefail
+          for d in hud long; do
+            (
+              cd "$d"
+              export PYTHONPATH="$PWD:$PWD/third_party/jetlink"
+              python ../scripts/exit_lab/closed_loop.py "../results/base-$d"
+              git apply --check "../scripts/exit_v15/$d.patch"
+              git apply "../scripts/exit_v15/$d.patch"
+              shasum -a 256 -c "../scripts/exit_v15/$d.sha256"
+            )
+          done
+      - name: Test PRE and steering (hud)
+        working-directory: hud
+        run: |
+          set -euo pipefail
+          export PYTHONPATH="$PWD:$PWD/third_party/jetlink"
+          python ../scripts/exit_lab/check_service.py
+          python tools/check_pre_adjust_portable.py
+          python -m pytest -q openpilot/selfdrive/carrot/tests/test_pre_advisory_guard.py openpilot/selfdrive/controls/tests/test_curve_centering.py
+          python -m unittest openpilot.selfdrive.carrot.server.features.sr108.test_ramp116 openpilot.selfdrive.carrot.server.features.sr108.test_shadow116
+          python -m openpilot.tools.curve_centering_v15_control_regression
+          python openpilot/tools/curve_centering_v15_experiment.py
+          python -m openpilot.selfdrive.carrot.curve_centering_v2_observe --self-test
+          python ../scripts/exit_v15/gates.py
+          python ../scripts/exit_lab/closed_loop.py ../results/hud
+      - name: Test PRE and steering (long)
+        working-directory: long
+        run: |
+          set -euo pipefail
+          export PYTHONPATH="$PWD:$PWD/third_party/jetlink"
+          python ../scripts/exit_lab/check_service.py
+          python tools/check_pre_adjust_portable.py
+          python -m pytest -q openpilot/selfdrive/carrot/tests/test_pre_advisory_guard.py openpilot/selfdrive/controls/tests/test_curve_centering.py
+          python -m unittest openpilot.selfdrive.carrot.server.features.sr108.test_ramp116 openpilot.selfdrive.carrot.server.features.sr108.test_shadow116
+          python -m openpilot.tools.curve_centering_v15_control_regression
+          python openpilot/tools/curve_centering_v15_experiment.py
+          python -m openpilot.selfdrive.carrot.curve_centering_v2_observe --self-test
+          python ../scripts/exit_v15/gates.py
+          python ../scripts/exit_lab/closed_loop.py ../results/long
+      - name: Require improvement without regression
+        run: python scripts/exit_v15/compare.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: synthetic-centering-before-and-after
+          path: results/
+          retention-days: 7
+          if-no-files-found: error

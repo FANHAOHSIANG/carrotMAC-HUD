@@ -1,0 +1,681 @@
+diff --git a/docs/carrot_navi_7714_branch_comparison.md b/docs/carrot_navi_7714_branch_comparison.md
+index 2764e067f3b0624976c4510a510a1db13dd84751..6de030305e0568bb617f146d8e2de95d28d951f3 100644
+--- a/docs/carrot_navi_7714_branch_comparison.md
++++ b/docs/carrot_navi_7714_branch_comparison.md
+@@ -1,5 +1,13 @@
+ # 7714 내비 감속 브랜치 비교
+ 
++## 2026-12-29　1221 HUD 與長期 test 的出口 PRE
++
++兩個測試分支都由 `ExitSchedule` 選擇高德車機版 7714 原生 PRE。導航中的一般轉彎、其他地圖的共用轉彎建議、離線匝道預覽都不能代替原生出口建議。現有 ATC、測速、道路速限與彎道上限仍分開計算，較低上限立即優先。7713、方向燈、轉向與巡航設定值不受 PRE 修改。
++
++有效出口必須在 800 公尺內，且至少有三筆新鮮、一致、持續接近的提示。優先看目前提示，只有缺少目前提示時才查看下一筆。有效道路速限須高於 85 km/h。原生建議與當下車速的差距超過 17% 時，鎖定該連線的 PRE。其他來源不受鎖定影響。
++
++選中 PRE 時，由當下車速起算，每秒最多下調 3 km/h。建議仍有效且上修時，每秒最多回升 2 km/h，且不高於目前車速。撤回建議或失去資格即移除 PRE 上限。這些速率只作用在 PRE 內部，整數輸出及其他來源切換可能跳動。詳見 [出口判斷與驗證](shared_pre_adjust_zh_TW.md)。
++
+ ## 2026-11-15 高德號誌與測速 USB HUD
+ 
+ `test/carrot-wip-upstream-20261104` 納入高德手機 Link 倒數及 C4 USB 直連 HUD。
+diff --git a/docs/shared_pre_adjust_zh_TW.md b/docs/shared_pre_adjust_zh_TW.md
+index ea24d29e47495eec8c78e789a0f6aa9e6d788761..85aa7185e3decefc215a876fb400e5c18f959fb5 100644
+--- a/docs/shared_pre_adjust_zh_TW.md
++++ b/docs/shared_pre_adjust_zh_TW.md
+@@ -1,4 +1,17 @@
+-# 三導航共用轉彎預調（wide.79 測試）
++# 1221 HUD 與長期 test 的出口預減速
++
++以下規則適用於 2026-12-29 的測試分支。保留三導航的封包解析，取消一般轉彎直接形成 PRE 上限的路徑。高德一般版與 Google NOO 不能只靠轉彎提示授權出口預減速。
++
++- 需有效的高德車機版原生預調速建議、導航引導、有效路線、外部導航啟用及 AutoNaviSpeedCtrlMode 大於 0。需有效前進檔、車況、非模擬定位、高速道路類別、有效道路速限高於 85 km/h。
++- 目前提示優先。當目前提示缺席，才讀下一個提示。出口類別、名稱、路線、時間、剩餘距離及實際移動需相符。新鮮且接近的三筆提示確認後，距離不超過 800 公尺才採用。僅能確認導航提供的出口資訊，無法證明車輛將駛入該車道。
++- 超過 17% 的速差會鎖定該連線的 PRE。以 90 km/h 建議為例，108 可接受，110 會鎖定，即使之後車速降低也不會自動解鎖。新的連線需重新確認。
++- 首次授權自當下車速開始。內部每秒最多降低 3 km/h 或回升 2 km/h，永遠受目前車速與更低的獨立上限約束。有效建議達標時可維持，取消導航、偏航、失去授權、資料過期或其他條件失效時立即撤回。限速切換、實際車速降低或訊息的整數化不受這條斜率限制。
++- SR116 地圖匝道預覽僅供對照。實際發布來源以新鮮的 carrotMan.desiredSource 為準。合成封包只驗證建議值與來源，尚未驗證實際煞車、出口車道、真實地圖涵蓋率或整車反應。
++
++離線驗證可執行 `python tools/check_pre_adjust_portable.py` 和 `python -m unittest openpilot.selfdrive.carrot.tests.test_pre_advisory_guard`。
++
++## 舊版規則（wide.79，僅供歷史比較）
++
+ 高德車機版、高德一般版、Google NOO 都經由相同導航狀態與有效轉彎資料接入。
+ App 的原生「智慧／預調速」開關授權共用轉彎預調；車端 AutoNaviSpeedCtrlMode 必須大於 0。
+ 共用預調採用既有 AutoTurnControlSpeedTurn（10–80 km/h 範圍）、AutoTurnControlTurnEnd 與 AutoNaviSpeedDecelRate 計算的當前轉彎減速曲線；不新增固定匝道速度、不改道路速限、不提高巡航設定。
+diff --git a/openpilot/selfdrive/carrot/EXIT_PRE116.md b/openpilot/selfdrive/carrot/EXIT_PRE116.md
+index 37c5657390efe8c8e6b7a4f8d5129f5a71903f66..d200625644ff72a8b8c2662c02eecb507c721578 100644
+--- a/openpilot/selfdrive/carrot/EXIT_PRE116.md
++++ b/openpilot/selfdrive/carrot/EXIT_PRE116.md
+@@ -1,8 +1,8 @@
+-# PRE with a missing current turn
++# Exit-only PRE on the HUD test branch
+ 
+-The normal current-turn and shared-turn paths retain their existing requirements. When no current turn exists, ExitPre can admit a lower native Amap Auto advisory through the existing PRE arbitration. It does not create a turn, a ramp speed or a route. The external navigation and speed-control gates, speed-gap rejection, session latch, and independent lower caps still apply.
++The service now uses ExitSchedule. It checks a current exit first and considers the next step only when the current cue is absent. Ordinary turns, shared turn proposals and map previews cannot authorize PRE. A fresh native Amap Auto advisory, a valid road limit above 85 km/h and a confirmed approach within 800 m are required. The speed-gap latch rejects differences over 17% for the session. Slew applies only to the live PRE advisory. Lower independent speed caps and withdrawal take effect immediately.
+ 
+-Three different, approaching next-step observations must agree on a named exit, off-ramp type, session and route length. The step and route distances must decrease together at a rate consistent with measured speed. An explicit motorway class, active guidance, physical forward gear, valid vehicle data and fresh synchronized records are required. The speed must have a valid native policy with an unexpired deadline. Withdrawal takes effect immediately. A route without next-step evidence, an unnamed fork or an offline estimate cannot authorize this fallback.
++Three different, approaching observations must agree on a named exit, off-ramp type, session and route length. The step and route distances must decrease together at a rate consistent with measured speed. An explicit motorway class, active guidance, physical forward gear, valid vehicle data and fresh synchronized records are required. The speed must have a valid native policy with an unexpired deadline. Withdrawal takes effect immediately. A route without exit evidence, an unnamed fork or an offline estimate cannot authorize this fallback.
+ 
+ The display independently reports a confirmed approach within 800 m in `meters.exitM`. This is informational even when control is disabled. Only a recent `carrotMan.desiredSource` of `pre` indicates that the speed arbitration selected PRE. This does not measure braking or verify the lane taken.
+ 
+diff --git a/openpilot/selfdrive/carrot/carrot_serv.py b/openpilot/selfdrive/carrot/carrot_serv.py
+index 9fc08dc0ecf5343001442fd77fbbdbb013b54287..8f76e65f6c0faa87f40cf6988b2fc3cb2dab5457 100644
+--- a/openpilot/selfdrive/carrot/carrot_serv.py
++++ b/openpilot/selfdrive/carrot/carrot_serv.py
+@@ -24,10 +24,8 @@ from openpilot.common.gps import get_gps_location_service
+ from openpilot.selfdrive.carrot.gps_sources import GPSSources
+ from openpilot.selfdrive.carrot.signal_road_policy import ROAD_TIMEOUT, navi_motorway
+ from openpilot.selfdrive.carrot.carrot_navi_control import CarrotNaviControl, parse_carrot_navi_control
+-from openpilot.selfdrive.carrot.carrot_pre_adjust import pre_adjust_candidate, shared_pre_adjust_candidate
+-from openpilot.selfdrive.carrot.exit_pre import ExitPre
+ from openpilot.selfdrive.carrot.ramp_speed import calculate_current_speed, curve_speed_for_radius, map_fork_speed
+-from openpilot.selfdrive.carrot.pre_advisory_guard import PreAdvisoryGuard, PreTransitionPreview
++from openpilot.selfdrive.carrot.pre_advisory_guard import ExitSchedule
+ from openpilot.selfdrive.navigation.vehicle_navi_route import read_ramp_status, read_turn_status, turn_side
+ 
+ STOCK_ROUNDABOUT_GUIDANCE = {
+@@ -320,9 +318,7 @@ class CarrotServ:
+     self.carrot_navi_off_route = False
+     self.carrot_navi_traffic_active = False
+     self.carrot_navi_control = None
+-    self.exit_pre = ExitPre()
+-    self.pre_advisory_guard = PreAdvisoryGuard()
+-    self.pre_transition_preview = PreTransitionPreview()
++    self.exit_schedule = ExitSchedule()
+ 
+     self.debugText = ""
+ 
+@@ -2142,21 +2138,6 @@ class CarrotServ:
+       #self.debugText = ""
+       pass
+ 
+-    shared_pre_speed = shared_pre_adjust_candidate(
+-      self.carrot_navi_control if self.carrot_navi_active else None,
+-      self.external_navigation_active and self.autoNaviSpeedCtrlMode > 0
+-      and 10 <= self.autoTurnControlSpeedTurn <= 80, time.monotonic_ns(), atc_desired,
+-    )
+-
+-    # Never promote the next turn to current. A confirmed motorway exit can
+-    # qualify a lower native proposal through the same PRE guard and arbitration.
+-    exit_speed = self.exit_pre.observe(
+-      sm, self.carrot_navi_control if self.carrot_navi_active else None,
+-      self.external_navigation_active and self.autoNaviSpeedCtrlMode > 0, time.monotonic_ns())
+-    if self.exit_pre.distance:
+-      self.debugText += f" pre_exit={self.exit_pre.distance}m/{self.exit_pre.reason}"
+-    shared_pre_speed = min(shared_pre_speed, exit_speed)
+-
+     atc_mode = self.vehicleNaviAtcMode if self._use_vehicle_navi_atc_settings() else self.autoTurnControl
+     if atc_mode not in [2, 3]:    # auto turn speed control
+       atc_desired = atc_desired_next = 250
+@@ -2193,30 +2174,15 @@ class CarrotServ:
+     if self.turnSpeedControlMode in [2, 3, 4] and math.isfinite(route_speed) and route_speed < 250:
+       speed_n_sources.append((route_speed, "route"))
+ 
+-    # Independent advisory: no road-limit offset, no cruise setpoint writes.
+-    pre_speed = pre_adjust_candidate(
+-      self.carrot_navi_control if self.carrot_navi_active else None,
+-      self.external_navigation_active and self.autoNaviSpeedCtrlMode > 0, time.monotonic_ns(),
+-    )
+-    pre_navi = self.carrot_navi_control if self.carrot_navi_active else None
+-    pre_session = pre_navi.session_id if pre_navi is not None else ""
+-    pre_ego = v_ego_kph if CS is not None and sm.valid['carState'] else None
+-    # A named approach is not proof of lane choice. Apply the same gap
+-    # check and connection-session latch to every source of PRE.
+-    pre_raw, pre_speed = self.pre_advisory_guard.select(pre_session, pre_ego, pre_speed, shared_pre_speed)
++    # Only a fresh, explicit route exit can admit a native PRE proposal.
++    # Keep ordinary ATC, camera and road caps independent of this ramp.
++    pre_speed = self.exit_schedule.update(
++      sm, self.carrot_navi_control if self.carrot_navi_active else None,
++      self.external_navigation_active and self.autoNaviSpeedCtrlMode > 0, time.monotonic_ns())
+     if pre_speed < 250:
+-      other_cap = min(speed for speed, _ in speed_n_sources)
+-      preview_key = (pre_session, pre_navi.current.turn_type, pre_navi.current.main_text)
+-      preview = self.pre_transition_preview.step(preview_key, time.monotonic_ns(),
+-                                                 pre_ego, pre_speed, other_cap)
+-      # Preview is diagnostic only; never delay a tighter cap with it.
+-      if preview is not None:
+-        self.debugText += f" pre_preview={preview:.1f}"
+       speed_n_sources.append((pre_speed, "pre"))
+-    else:
+-      self.pre_transition_preview.reset()
+-    if pre_raw < 250:
+-      self.debugText += f" pre_raw={pre_raw:.1f} pre_gate={self.pre_advisory_guard.reason}"
++    if self.exit_schedule.tracker.distance:
++      self.debugText += f" pre_exit={self.exit_schedule.tracker.distance}m/{self.exit_schedule.reason}"
+ 
+     desired_speed, source = min(speed_n_sources, key=lambda x: x[0])
+ 
+diff --git a/openpilot/selfdrive/carrot/exit_pre.py b/openpilot/selfdrive/carrot/exit_pre.py
+index 1c7b3705503b91d1f01e526a10f5f53db0055ffc..fb8e92154ad70ceb23f4df411bf16cd34cf251b7 100644
+--- a/openpilot/selfdrive/carrot/exit_pre.py
++++ b/openpilot/selfdrive/carrot/exit_pre.py
+@@ -24,8 +24,9 @@ class Evidence(NamedTuple):
+ 
+ 
+ class ExitPre:
+-  # The control entry point remains next-only. Review can also inspect an explicit current exit.
++  # The base tracker is next-only. Explicit subclasses may also accept a current exit.
+   review_current = False
++  allow_equal = False
+ 
+   def __init__(self):
+     self.reset()
+@@ -132,8 +133,8 @@ class ExitPre:
+         abs(meta.sourceTimestampMillis-v.timestamp) >= MAX_AGE_MS):
+       return NO_LIMIT_KPH
+     # The mainline policy often stays at 110. Never accelerate to follow it.
+-    if (target >= v.speed or (speed.road_limit_kph is not None and
+-                             (speed.road_limit_kph <= 85 or target >= speed.road_limit_kph))):
++    if (target > v.speed or (target == v.speed and not self.allow_equal) or
++        (speed.road_limit_kph is not None and (speed.road_limit_kph <= 85 or target >= speed.road_limit_kph))):
+       self.reason = 'not_lower'
+       return NO_LIMIT_KPH
+     self.reason = 'proposal'
+diff --git a/openpilot/selfdrive/carrot/pre_advisory_guard.py b/openpilot/selfdrive/carrot/pre_advisory_guard.py
+index 42217987dbfac735ca92565edb6dfc9d6f096b2d..38e609053e5cb04c06b883694de2d9b399424376 100644
+--- a/openpilot/selfdrive/carrot/pre_advisory_guard.py
++++ b/openpilot/selfdrive/carrot/pre_advisory_guard.py
+@@ -1,4 +1,4 @@
+-"""PRE-only advisory filtering and non-actuating transition preview.
++"""Exit-only PRE schedule and separate diagnostic preview.
+ 
+ The connection session is not a route identity. A rejected advisory cannot be
+ re-authorized just because ego speed changes; keep the latch for that session.
+@@ -6,8 +6,11 @@ No independent speed source is filtered here. Preview values are not commands.
+ """
+ import math
+ 
++from openpilot.selfdrive.carrot.exit_pre import ExitPre
++
+ NO_LIMIT_KPH = 250.0
+-GAP_LIMIT = 0.20
++GAP_LIMIT = 0.17
++GAP_REJECTED = 'gap_over_17pct'
+ 
+ 
+ def _speed(value):
+@@ -44,12 +47,63 @@ class PreAdvisoryGuard:
+       return NO_LIMIT_KPH
+     if abs(target_kph - ego_kph) > GAP_LIMIT * ego_kph + 1e-9:
+       self.blocked = True
+-      self.reason = 'gap_over_20pct'
++      self.reason = GAP_REJECTED
+       return NO_LIMIT_KPH
+-    self.reason = 'within_gap_not_exit_verified'
++    self.reason = 'within_gap'
+     return float(target_kph)
+ 
+ 
++class RouteExit(ExitPre):
++  # Current has priority. Accept next only when there is no current cue.
++  review_current = True
++  allow_equal = True
++
++
++class ExitSchedule:
++  """Rate-limit an eligible exit advisory in km/h using monotonic nanoseconds."""
++  DOWN_PER_SEC = 3.0
++  UP_PER_SEC = 2.0
++
++  def __init__(self):
++    self.tracker = RouteExit()
++    self.guard = PreAdvisoryGuard()
++    self.reason = 'inactive'
++    self.clear_rate()
++
++  def clear_rate(self):
++    self.key = self.value = self.last_ns = None
++    return NO_LIMIT_KPH
++
++  def update(self, sm, navi, enabled, now_ns):
++    raw = self.tracker.observe(sm, navi, enabled, now_ns)
++    self.reason = self.tracker.reason
++    if raw == NO_LIMIT_KPH:
++      return self.clear_rate()
++    # Require a validated highway road limit, never substitute it for a proposal.
++    if navi.speed.road_limit_kph is None or navi.speed.road_limit_kph <= 85:
++      self.reason = 'no_highway_limit'
++      return self.clear_rate()
++    # The same navigation cue can span multiple fresh carState frames.
++    ego = sm['carState'].vEgo * 3.6
++    if raw == ego and self.key != self.tracker.last.key:
++      self.reason = 'not_lower'
++      return self.clear_rate()
++    target = self.guard.admit(navi.session_id, ego, raw)
++    self.reason = self.guard.reason
++    if target == NO_LIMIT_KPH:
++      return self.clear_rate()
++    key = self.tracker.last.key
++    if key != self.key or not 0 <= now_ns - self.last_ns <= 1_000_000_000:
++      self.value = ego
++    else:
++      dt = (now_ns - self.last_ns) / 1e9
++      self.value = min(ego, self.value + self.UP_PER_SEC * dt,
++                       max(target, self.value - self.DOWN_PER_SEC * dt))
++    self.key, self.last_ns = key, now_ns
++    self.reason = 'exit_rate'
++    return self.value
++
++
+ class PreTransitionPreview:
+   """Non-actuating reference: never prolong a withdrawn PRE or relax another cap.
+ 
+diff --git a/openpilot/selfdrive/carrot/ramp_pre.py b/openpilot/selfdrive/carrot/ramp_pre.py
+index 52a81fed6d6912c1766fcdfc05253119712a77fc..849eb19067e927e0e0217fe66f132110463e425e 100644
+--- a/openpilot/selfdrive/carrot/ramp_pre.py
++++ b/openpilot/selfdrive/carrot/ramp_pre.py
+@@ -2,7 +2,7 @@
+ from dataclasses import dataclass
+ import math
+ 
+-from openpilot.selfdrive.carrot.pre_advisory_guard import GAP_LIMIT, NO_LIMIT_KPH, PreAdvisoryGuard
++from openpilot.selfdrive.carrot.pre_advisory_guard import GAP_LIMIT, GAP_REJECTED, NO_LIMIT_KPH, PreAdvisoryGuard
+ from openpilot.selfdrive.carrot.ramp_speed import calculate_current_speed, map_fork_speed
+ 
+ 
+@@ -145,7 +145,7 @@ class RampPre:
+     if native is None and admitted < NO_LIMIT_KPH:
+       admitted = review['cap']
+     state = 'lower' if admitted < NO_LIMIT_KPH else self.guard.reason
+-    if state == 'gap_over_20pct':
++    if state == GAP_REJECTED:
+       self.blocked_at = fix
+     elif self.blocked_at:
+       state = 'checking_exit' if self.pending else 'exit_latched'
+diff --git a/openpilot/selfdrive/carrot/server/features/sr108/test_ramp116.py b/openpilot/selfdrive/carrot/server/features/sr108/test_ramp116.py
+index e61285f27185bec5d9059532c74e45e493e47b2a..8b976f0ce43d93fcb6fe7f7255d8e65798c27006 100644
+--- a/openpilot/selfdrive/carrot/server/features/sr108/test_ramp116.py
++++ b/openpilot/selfdrive/carrot/server/features/sr108/test_ramp116.py
+@@ -123,7 +123,7 @@ class PreSelectionTest(unittest.TestCase):
+     self.assertEqual(pre.choose('s', 75., a, source='amap')['preKph'], 70.5)
+     self.assertIsNone(pre.choose('s', 75., a, source='offline', native=70))
+     self.assertIsNone(pre.choose('s', 75., None, source='amap'))
+-    self.assertEqual(pre.choose('s', 75., a, source='amap', native=40)['decision'], 'gap_over_20pct')
++    self.assertEqual(pre.choose('s', 75., a, source='amap', native=40)['decision'], 'gap_over_17pct')
+     self.assertEqual(pre.choose('s', 75., a, source='amap')['decision'], 'session_latched')
+     self.assertEqual(pre.choose('next', 75., a, source='offline')['preKph'], 70.5)
+ 
+@@ -198,7 +198,7 @@ class RampWindowTest(unittest.TestCase):
+   def test_only_confirmed_later_exit_can_recover(self):
+     for source in ('offline', 'amap'):
+       self.setUp()
+-      self.assertEqual(self.sample(source=source)['decision'], 'gap_over_20pct')
++      self.assertEqual(self.sample(source=source)['decision'], 'gap_over_17pct')
+       first = self.later(0, source=source)
+       self.assertEqual(first['decision'], 'checking_exit')
+       self.assertIsNone(first['preKph'])
+@@ -207,7 +207,7 @@ class RampWindowTest(unittest.TestCase):
+       for _ in range(4):
+         self.assertIsNone(self.later(0, source=source)['preKph'])
+       self.assertIsNone(self.later(1, source=source)['preKph'])
+-      self.assertEqual(self.later(2, source=source, cap=80.)['preKph'], 80.)
++      self.assertEqual(self.later(2, source=source, cap=83.)['preKph'], 83.)
+       self.assertIsNone(self.sample(stamp=42., source=source, cap=90.))
+ 
+   def test_no_unlock_by_relabel_time_or_missing_evidence(self):
+@@ -228,7 +228,7 @@ class RampWindowTest(unittest.TestCase):
+     self.sample()
+     self.later(0)
+     self.later(1)
+-    self.assertEqual(self.later(2, native=79.99)['decision'], 'gap_over_20pct')
++    self.assertEqual(self.later(2, native=82.99)['decision'], 'gap_over_17pct')
+     self.assertIsNone(self.later(3, native=85.)['preKph'])
+ 
+   def test_window_ceiling_and_priority(self):
+@@ -251,9 +251,9 @@ class RampWindowTest(unittest.TestCase):
+     self.assertEqual(self.pre.choose('s', 90., calc(220, **s), source='amap', native=82.)['preKph'], 82.)
+ 
+   def test_gap_cannot_be_rounded_away(self):
+-    a = dict(entryM=100, cap=80., rawKph=79.999, lower=True)
++    a = dict(entryM=100, cap=83., rawKph=82.999, lower=True)
+     result = self.pre.choose('s', 100., a, source='offline')
+-    self.assertEqual(result['decision'], 'gap_over_20pct')
++    self.assertEqual(result['decision'], 'gap_over_17pct')
+     self.assertNotIn('rawKph', result)
+     self.assertIsNone(result['preKph'])
+ 
+diff --git a/openpilot/selfdrive/carrot/tests/test_carrot_pre_adjust.py b/openpilot/selfdrive/carrot/tests/test_carrot_pre_adjust.py
+index 0c133a715f304400ee7df6574963335878b3f49c..03e8450519f3c135705f022d96ff8dbfba38b668 100644
+--- a/openpilot/selfdrive/carrot/tests/test_carrot_pre_adjust.py
++++ b/openpilot/selfdrive/carrot/tests/test_carrot_pre_adjust.py
+@@ -8,7 +8,7 @@ import pytest
+ from openpilot.selfdrive.carrot.carrot_navi_cereal import build_carrot_navi_payload
+ from openpilot.selfdrive.carrot.carrot_navi_control import parse_carrot_navi_control
+ from openpilot.selfdrive.carrot.carrot_pre_adjust import pre_adjust_candidate, pre_adjust_payload
+-from openpilot.selfdrive.carrot.pre_advisory_guard import PreAdvisoryGuard, PreTransitionPreview
++from openpilot.selfdrive.carrot.pre_advisory_guard import ExitSchedule
+ 
+ 
+ def snapshot(target=60, generated=10000, sent=10500, received=10_000_000_000):
+@@ -92,24 +92,18 @@ def select_with_production_code(navi, **values):
+   start = next(i for i,n in enumerate(method.body) if assigns(n, 'atc_source'))
+   end = next(i for i,n in enumerate(method.body) if assigns(n, 'desired_speed'))
+   block = ast.Module(body=method.body[start:end+1], type_ignores=[])
+-  env = dict(shared_pre_speed=250, pre_adjust_candidate=pre_adjust_candidate, math=__import__('math'),
++  env = dict(math=__import__('math'),
+              time=SimpleNamespace(monotonic_ns=lambda: 10_100_000_000),
+              self=SimpleNamespace(carrot_navi_active=True, carrot_navi_control=navi, vehicle_navi_tbt_active=False,
+                                   external_navigation_active=True, autoNaviSpeedCtrlMode=1,
+                                   turnSpeedControlMode=0, autoCurveSpeedLowerLimit=30,
+-                                  debugText='', pre_advisory_guard=PreAdvisoryGuard(),
+-                                  pre_transition_preview=PreTransitionPreview()),
++                                  debugText='', exit_schedule=ExitSchedule()),
+              CS=SimpleNamespace(), sm=SimpleNamespace(valid={'carState': True}),
+              v_ego_kph=60.,
+              atc_desired=250, atc_desired_next=250, sdi_speed=250, sdi_source='cam',
+              vehicle_camera_speed=250, vehicle_bump_speed=250, vehicle_school_zone_speed=250,
+              vehicle_curve_speed=250, vehicle_curve_is_ramp=False,
+              vehicle_section_zone_speed=250, limit_speed=100, route_speed=250, vturn_speed=250)
+-  # Most synthetic existing cases intentionally start close to the proposed PRE.
+-  native = pre_adjust_candidate(navi, True, 10_100_000_000)
+-  raw = min(native, values.get('shared_pre_speed', 250))
+-  if raw < 250:
+-    env['v_ego_kph'] = raw
+   env.update(values)
+   exec(compile(ast.fix_missing_locations(block), str(path), 'exec'), env)
+   return env['desired_speed'], env['source']
+@@ -117,7 +111,7 @@ def select_with_production_code(navi, **values):
+ 
+ def test_actual_selection_never_overrides_lower_camera_turn_or_road_speed():
+   navi = parse_carrot_navi_control(build_carrot_navi_payload(snapshot(), 10_100_000_000))
+-  assert select_with_production_code(navi) == (60, 'pre')
++  assert select_with_production_code(navi) == (100, 'road')  # no confirmed exit
+   assert select_with_production_code(navi, sdi_speed=40) == (40, 'cam')
+   assert select_with_production_code(navi, atc_desired=30) == (30, 'atc')
+   assert select_with_production_code(navi, limit_speed=50) == (50, 'road')
+@@ -213,12 +207,12 @@ def test_actual_road_arbitration_uses_connection_not_control_presence(connected,
+   exec(compile(ast.fix_missing_locations(block), str(path), "exec"), env)
+   assert env["limit_speed"] == expected
+ 
+-def test_production_pre_gap_and_independent_caps():
++def test_unconfirmed_pre_cannot_displace_independent_caps():
+   navi = parse_carrot_navi_control(build_carrot_navi_payload(snapshot(), 10_100_000_000))
+   assert select_with_production_code(navi, v_ego_kph=100) == (100, "road")
+   assert select_with_production_code(navi, v_ego_kph=75.1) == (100, "road")
+-  assert select_with_production_code(navi, v_ego_kph=75) == (60, "pre")
+-  assert select_with_production_code(navi, v_ego_kph=70) == (60, "pre")
++  assert select_with_production_code(navi, v_ego_kph=75) == (100, "road")  # no confirmed exit
++  assert select_with_production_code(navi, v_ego_kph=70) == (100, "road")  # no confirmed exit
+   assert select_with_production_code(navi, v_ego_kph=100, sdi_speed=40) == (40, "cam")
+   assert select_with_production_code(navi, v_ego_kph=100, atc_desired=30) == (30, "atc")
+   assert select_with_production_code(navi, v_ego_kph=100, limit_speed=36) == (36, "road")
+diff --git a/openpilot/selfdrive/carrot/tests/test_carrot_shared_pre_adjust.py b/openpilot/selfdrive/carrot/tests/test_carrot_shared_pre_adjust.py
+index 48a1054758070c8ef42a553e628729ecf5e7e2b1..7ac2028a0d4dfeeefe37823a977521375f5c2c92 100644
+--- a/openpilot/selfdrive/carrot/tests/test_carrot_shared_pre_adjust.py
++++ b/openpilot/selfdrive/carrot/tests/test_carrot_shared_pre_adjust.py
+@@ -40,8 +40,8 @@ def test_real_schema_and_arbitration(source):
+     assert navi.shared_pre_adjust_source == source
+     proposal = shared_pre_adjust_candidate(navi, True, NOW, 45)
+     assert proposal == 45
+-    assert select_with_production_code(navi, shared_pre_speed=proposal) == (45, "pre")
+-    assert select_with_production_code(navi, shared_pre_speed=proposal, sdi_speed=30) == (30, "cam")
++    assert select_with_production_code(navi) == (100, "road")  # ordinary turn cannot authorize PRE
++    assert select_with_production_code(navi, sdi_speed=30) == (30, "cam")
+     assert navi.speed.road_limit_kph == 100
+     assert shared_pre_adjust_candidate(navi, True, 11_500_000_000, 45) == 250
+ 
+diff --git a/openpilot/selfdrive/carrot/tests/test_exit_pre.py b/openpilot/selfdrive/carrot/tests/test_exit_pre.py
+index 52f7c68ddcb70afe1561bc6cebb43e1b7b6ad8eb..22dd0ba0f5f87303e35d36e8dc7ac701e6bafd53 100644
+--- a/openpilot/selfdrive/carrot/tests/test_exit_pre.py
++++ b/openpilot/selfdrive/carrot/tests/test_exit_pre.py
+@@ -4,7 +4,7 @@ import pytest
+ 
+ from openpilot.selfdrive.carrot.carrot_navi_control import parse_carrot_navi_control
+ from openpilot.selfdrive.carrot.exit_pre import ExitPre
+-from openpilot.selfdrive.carrot.pre_advisory_guard import PreAdvisoryGuard
++from openpilot.selfdrive.carrot.pre_advisory_guard import ExitSchedule, PreAdvisoryGuard
+ 
+ 
+ class Bus(dict):
+@@ -123,5 +123,77 @@ def test_service_next_exit_can_win_and_immediately_withdraw(monkeypatch):
+     sm.update(selfdriveState=Obj(distanceTraveled=30.*i), modelV2=Obj(meta=Obj(modelTurnSpeed=16.)))
+     serv.update_navi('', sm, pm, 250., [], [], 250., 'gpsLocationExternal')
+     car = sent['carrotMan'].carrotMan
+-    assert (car.desiredSource, car.desiredSpeed) == (('pre', 90) if i == 2 else ('road', 110))
++    assert (car.desiredSource, car.desiredSpeed) == (('pre', 108) if i == 2 else ('road', 110))
+     assert not sm['carrotNavi'].guidanceCurrent.meta.present
++
++
++def scheduled(policy, sm, enabled=True, tick_ms=0):
++  nav = parse_carrot_navi_control(sm['carrotNavi'])
++  now = sm.logMonoTime['carrotNavi'] + tick_ms * 1_000_000
++  sm.logMonoTime['carState'] = now
++  return policy.update(sm, nav, enabled, now)
++
++
++@pytest.mark.parametrize('current', [True, False])
++@pytest.mark.parametrize('distance', [800, 801])
++def test_exit_boundary_and_ramp(current, distance):
++  policy = ExitSchedule()
++  speeds = []
++  for i in range(10):
++    sm = sample(i)
++    msg = sm['carrotNavi']
++    msg.guidanceNext.distanceM = distance + 60 - 30*i
++    if current:
++      msg.guidanceCurrent, msg.guidanceNext = msg.guidanceNext, msg.guidanceCurrent
++    speeds.append(scheduled(policy, sm))
++  start = 2 if distance == 800 else 3
++  assert speeds == [250]*start + [max(90, 108-3*i) for i in range(10-start)]
++
++
++@pytest.mark.parametrize('turn', [12, 13, 16, 19, 51, 1003])
++def test_current_non_exit_vetoes_even_a_valid_next_exit(turn):
++  from copy import deepcopy
++  policy = ExitSchedule()
++  for i in range(5):
++    sm = sample(i)
++    msg = sm['carrotNavi']
++    msg.guidanceCurrent = deepcopy(msg.guidanceNext)
++    msg.guidanceCurrent.turnType = turn
++    assert scheduled(policy, sm) == 250
++
++
++def test_gap_latch_uses_latest_vehicle_speed_between_navigation_messages():
++  policy = ExitSchedule()
++  for i in range(3):
++    sm = sample(i)
++    scheduled(policy, sm)
++  assert scheduled(policy, sm, tick_ms=50) == pytest.approx(107.85)
++  sm['carState'].vEgo = 110/3.6
++  assert scheduled(policy, sm, tick_ms=100) == 250
++  assert policy.reason == 'gap_over_17pct'
++  assert scheduled(policy, sample(3)) == 250
++  assert policy.reason == 'session_latched'
++
++
++@pytest.mark.parametrize('field', ['master', 'limit', 'expired', 'off_route', 'cancel', 'speed36', 'stale'])
++def test_withdrawal_ejects_active_ramp_immediately(field):
++  policy = ExitSchedule()
++  for i in range(4):
++    value = scheduled(policy, sample(i))
++  assert value == 105
++  sm = sample(4)
++  nav = sm['carrotNavi']
++  if field == 'limit':
++    nav.speed.roadLimitValid = False
++  elif field == 'expired':
++    nav.speed.preAdjustDeadlineMonoTimeNanos -= 10**9
++  elif field == 'off_route':
++    nav.navigationStatus.offRoute = True
++  elif field == 'cancel':
++    nav.navigationStatus.guidanceActive = False
++  elif field == 'speed36':
++    nav.speed.preAdjustKph = 36
++  elif field == 'stale':
++    nav.guidanceNext.meta.receivedMonoTimeNanos -= 2*10**9
++  assert scheduled(policy, sm, enabled=field != 'master') == 250
++  assert policy.value is None
+diff --git a/openpilot/selfdrive/carrot/tests/test_pre_advisory_guard.py b/openpilot/selfdrive/carrot/tests/test_pre_advisory_guard.py
+index 2dd0d8773691a48fe1ce0119dec12a337e2b8e96..82ca4df899e33642f65b7b245ddb6c40469a6b79 100644
+--- a/openpilot/selfdrive/carrot/tests/test_pre_advisory_guard.py
++++ b/openpilot/selfdrive/carrot/tests/test_pre_advisory_guard.py
+@@ -4,14 +4,14 @@ from openpilot.selfdrive.carrot.pre_advisory_guard import PreAdvisoryGuard, PreT
+ 
+ class GuardTests(unittest.TestCase):
+   def test_boundary(self):
+-    self.assertEqual(PreAdvisoryGuard().admit('a', 100, 80), 80)
+-    self.assertEqual(PreAdvisoryGuard().admit('a', 100, 120), 120)
++    self.assertEqual(PreAdvisoryGuard().admit('a', 100, 83), 83)
++    self.assertEqual(PreAdvisoryGuard().admit('a', 100, 117), 117)
+   def test_gap(self):
+-    for target in (79.9, 120.1, 36, 60):
++    for target in (82.99, 117.01, 80, 120, 36, 60):
+       g = PreAdvisoryGuard()
+       self.assertEqual(g.admit('a', 100, target), NO_LIMIT_KPH)
+       self.assertTrue(g.blocked)
+-      self.assertEqual(g.reason, 'gap_over_20pct')
++      self.assertEqual(g.reason, 'gap_over_17pct')
+   def test_no_rearm_on_speed_change_or_absence(self):
+     g = PreAdvisoryGuard()
+     self.assertEqual(g.admit('a', 100, 60), NO_LIMIT_KPH)
+diff --git a/openpilot/selfdrive/controls/lib/curve_centering.py b/openpilot/selfdrive/controls/lib/curve_centering.py
+index bb6c2cad2c068e7d0194290c42128dab86bd8f27..344fbb60fc6776136bfeec4898086cd1e2fddd1a 100644
+--- a/openpilot/selfdrive/controls/lib/curve_centering.py
++++ b/openpilot/selfdrive/controls/lib/curve_centering.py
+@@ -66,25 +66,45 @@ def _target_accel(model, speed, *, gentle_bend_test=False):
+   slopes = [(centers[i + 1] - centers[i]) / step for i in range(3)]
+   if any(abs(slope) > 0.65 for slope in slopes):
+     return 0.0
++  bends = []
+   for first, second in zip(slopes, slopes[1:]):
+     # Signed curvature of y(x). Demand agreement at two adjacent locations so
+     # the current turn's correction is dropped on approach to an S-curve reversal.
+     signed_curve = (second - first) / (step * (1.0 + ((first + second) * 0.5) ** 2) ** 1.5)
++    bends.append(direction * signed_curve)
+     if gentle:
+       if not (0.0003 <= direction * signed_curve < 0.001 and 0.5 <= abs(raw / signed_curve) <= 2.0):
+         return 0.0
+     elif not (0.0008 <= direction * signed_curve <= 0.05):
+       return 0.0
+ 
++  offsets = [direction * (path[i] - centers[i]) for i in (1, 2, 3)]
++  if not all(inward > DEADBAND for inward in offsets):
++    return 0.0
++
++  # V1.5 only. An inward prediction alone cannot increase the correction.
++  # Require an actual inside offset and consistent, well observed curvature.
++  # Keep the original 12 cm entry gate and leave at least 8 cm at every point.
++  reserve = DEADBAND
++  if gentle_bend_test and not gentle:
++    common = min(-direction * centers[0], *offsets)
++    if common > 0.15:
++      # Fade out at the confidence, width and curvature boundaries so a
++      # noisy probability cannot toggle the entire extra trim in one frame.
++      weight = min(1.0,
++                   (min(abs(raw), *bends) - 0.001) / 0.001,
++                   (min(model.laneLineProbs[1], model.laneLineProbs[2]) - 0.90) / 0.05,
++                   (0.15 - max(model.laneLineStds[1], model.laneLineStds[2])) / 0.05,
++                   (0.25 - (max(widths) - min(widths))) / 0.10,
++                   (1.5 - max(bends) / min(bends)) / 0.25,
++                   (0.25 - max(abs(abs(raw) / k - 1.0) for k in bends)) / 0.10)
++      reserve -= max(0.0, weight) * min(0.04, 0.5 * (common - 0.15))
++
+   curvature_limit = 0.2 * abs(raw)
+-  for i in (1, 2, 3):
+-    inward = direction * (path[i] - centers[i])
+-    if not inward > DEADBAND:
+-      return 0.0
+-    # Small corrections displace the forward path by ~0.5 * delta_k * x².
+-    # Bound each checked distance using only its excess inward displacement.
+-    margin = min(MAX_DISPLACEMENT, inward - DEADBAND)
+-    curvature_limit = min(curvature_limit, 2.0 * margin / distances[i] ** 2)
++  for distance, inward in zip(distances[1:], offsets, strict=True):
++    # Bound displacement independently at all three original preview points.
++    margin = min(MAX_DISPLACEMENT, inward - reserve)
++    curvature_limit = min(curvature_limit, 2.0 * margin / distance ** 2)
+   return -direction * min(MAX_ACCEL, curvature_limit * speed ** 2)
+ 
+ 
+diff --git a/openpilot/selfdrive/controls/tests/test_curve_centering.py b/openpilot/selfdrive/controls/tests/test_curve_centering.py
+index b88acb445126ad0dcffe56bd60310ba92d0cd75b..5413846cbc5dd2afc8bbd9bdb56080729b2519e8 100644
+--- a/openpilot/selfdrive/controls/tests/test_curve_centering.py
++++ b/openpilot/selfdrive/controls/tests/test_curve_centering.py
+@@ -147,3 +147,59 @@ def test_centered_ego_can_trim_a_reliably_inward_future_path(side):
+   model = curve_model(curvature=side * 0.004, inward=0.0)
+   model.position.y = [y + side * 0.4 * min(1.0, x / 8.0) for x, y in zip(model.position.x, model.position.y, strict=True)]
+   assert side * responses(CurveCentering(), model)[-1] < 0.0
++
++
++def v15_trace(model, speed, enabled=True):
++  helper = CurveCentering()
++  return [helper.update(model, speed, gentle_bend_test=enabled) for _ in range(40)]
++
++
++@pytest.mark.parametrize('side', [-1, 1])
++@pytest.mark.parametrize(('radius', 'speed'), [(300., 20.), (120., 12.)])
++def test_v15_confirmed_inside_offset_and_limits(side, radius, speed):
++  model = curve_model(side/radius, inward=0.25)
++  base = v15_trace(model, speed, False)
++  trial = v15_trace(model, speed)
++  assert trial[:3] == [0.]*3
++  assert side*trial[-1] < side*base[-1] < 0.
++  for delta in trial:
++    assert abs(delta)*speed**2 <= 0.15 + 1e-10
++    assert abs(delta) <= 0.2/radius + 1e-10
++    assert .5*abs(delta)*(1.8*speed)**2 <= min(0.20, 0.25-0.08) + 1e-10
++  assert all(abs(a-b)*speed**2 <= .0075+1e-10 for a,b in zip(trial, trial[1:], strict=False))
++
++
++@pytest.mark.parametrize('offset', [-0.3, 0., .10, .125, .15])
++def test_v15_no_extra_without_current_and_future_offset(offset):
++  model = curve_model(inward=offset)
++  model.position.y = [y + (.3-offset)*min(1., x/6.) for x,y in zip(model.position.x, model.position.y, strict=True)]
++  assert v15_trace(model, 20.) == pytest.approx(v15_trace(model, 20., False))
++
++
++def test_v15_lost_confidence_or_countercurve_immediately_cancels():
++  model = curve_model(inward=0.25)
++  helper = CurveCentering()
++  def tick():
++    return helper.update(model, 20., gentle_bend_test=True)
++  for _ in range(40):
++    tick()
++  model.laneLineProbs[1] = .89
++  assert tick() == pytest.approx(v15_trace(model, 20., False)[-1])
++  model.laneLineProbs[1] = .79
++  assert tick() == 0.
++  model.laneLineProbs[1] = .99
++  assert [tick() for _ in range(3)] == [0.]*3
++  assert tick() < 0.
++  for line in model.laneLines:
++    line.y = [y - .012*max(x-12, 0)**2 for x,y in zip(line.x, line.y, strict=True)]
++  assert tick() == 0.
++
++
++def test_v15_confidence_boundary_is_continuous():
++  model = curve_model(inward=0.25)
++  values = []
++  for probability in (.8999, .9001, .925, .95):
++    model.laneLineProbs[1] = probability
++    values.append(abs(v15_trace(model,20.)[-1])*400)
++  assert values[0] < values[1] < values[2] < values[3]
++  assert values[1] - values[0] < .0001
+diff --git a/tools/check_pre_adjust_portable.py b/tools/check_pre_adjust_portable.py
+index f79aaa1bdfa87c9defadd713db0727f3482f5bbd..ff5b956ec1cf1f574fec4822ccfeda1744d38a44 100644
+--- a/tools/check_pre_adjust_portable.py
++++ b/tools/check_pre_adjust_portable.py
+@@ -26,10 +26,8 @@ from openpilot.common.constants import CV
+ from openpilot.selfdrive.carrot.gps_sources import GPSSources
+ from openpilot.selfdrive.carrot.signal_road_policy import ROAD_TIMEOUT, navi_motorway
+ from openpilot.selfdrive.carrot.carrot_navi_control import CarrotNaviControl, parse_carrot_navi_control
+-from openpilot.selfdrive.carrot.carrot_pre_adjust import pre_adjust_candidate, shared_pre_adjust_candidate
+-from openpilot.selfdrive.carrot.exit_pre import ExitPre
+ from openpilot.selfdrive.carrot.ramp_speed import calculate_current_speed, curve_speed_for_radius, map_fork_speed
+-from openpilot.selfdrive.carrot.pre_advisory_guard import PreAdvisoryGuard, PreTransitionPreview
++from openpilot.selfdrive.carrot.pre_advisory_guard import ExitSchedule
+ 
+ 
+ def main():
+@@ -57,13 +55,9 @@ def main():
+                              messaging=types.SimpleNamespace(new_message=new_message),
+                              CarrotNaviControl=CarrotNaviControl,
+                              parse_carrot_navi_control=parse_carrot_navi_control,
+-                             pre_adjust_candidate=pre_adjust_candidate,
+-                             shared_pre_adjust_candidate=shared_pre_adjust_candidate,
+-                             ExitPre=ExitPre,
+                              calculate_current_speed=calculate_current_speed, curve_speed_for_radius=curve_speed_for_radius,
+                              map_fork_speed=map_fork_speed,
+-                             PreAdvisoryGuard=PreAdvisoryGuard,
+-                             PreTransitionPreview=PreTransitionPreview))
++                             ExitSchedule=ExitSchedule))
+   exec(compile(tree, str(path), 'exec'), module.__dict__)
+   sys.modules[module.__name__] = module
+   # The sandbox may prohibit NIC enumeration. Discovery tests still exercise
