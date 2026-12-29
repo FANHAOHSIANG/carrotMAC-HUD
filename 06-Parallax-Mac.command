@@ -5,7 +5,7 @@ umask 077
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 unset PYTHONHOME PYTHONPATH
 export PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1 GIT_LFS_SKIP_SMUDGE=1 GIT_TERMINAL_PROMPT=0
-rev='fe4706ec3db6e330efe2347343fbd23d42f58c90'
+rev='63a86e8588c9194c65f7cc40da37731214b84d47'
 digest='74830595ed4276e9b897b3a38bb214f93fa58e684e1d1ccd3ee47241813e8be9'
 repo='https://github.com/FANHAOHSIANG/openpilot-carrot.git'
 url='https://upload.shind0.synology.me/models/carrot-parallax-v35-74830595ed4276e9/big_driving_supercombo.onnx'
@@ -47,7 +47,7 @@ fi
 src="$work/src"
 py="$work/venv/bin/python"
 if [[ ! -f "$work/.ready" ]]; then
-echo "取得已固定版本的 PX 程式 $rev"
+echo "取得已固定版本的 PX V4.4.4 程式 $rev"
 git init -q "$src"
 git -C "$src" remote get-url origin >/dev/null 2>&1 || git -C "$src" remote add origin "$repo"
 [[ "$(git -C "$src" remote get-url origin)" == "$repo" ]] || fail 'PX 來源不符。'
@@ -61,6 +61,7 @@ git -C "$src" sparse-checkout set --no-cone --stdin <<'SPARSE'
 /openpilot/selfdrive/modeld/constants.py
 /openpilot/selfdrive/modeld/parse_model_outputs.py
 /openpilot/common/jetlink_peer.py
+/openpilot/common/transformations/
 /tools/jetlink/research/
 SPARSE
 git -C "$src" fetch -q --depth=1 --filter=blob:none origin "$rev"
@@ -81,6 +82,18 @@ fi
 ort.disable_telemetry_events()
 if "CoreMLExecutionProvider" not in ort.get_available_providers():
   raise SystemExit("找不到 CoreML，已停止。")'
+# Check the installed policy before fetching the much larger vision graph.
+"$py" -I - "$src" <<'PY444'
+import sys
+sys.path.insert(0, sys.argv[1] + "/tools/jetlink/research")
+from parallax_mac_preflight import pinned_spec, px
+if (px.V8 or px.STANDARD_CAPABILITY != "carrot_parallax_v444_bsd" or
+    px.WEIGHTS_SHA != "abd67d55d1fc6c13bcdf71e20ba3ebe463a65edcfcb9d232c4d21ff6d53753b1" or px.REPLY != 2214):
+  raise SystemExit("Parallax V4.4.4 profile mismatch")
+policy = px.HostPolicy(pinned_spec())
+if policy.runner.heads.name != "V4.4.4":
+  raise SystemExit("Unexpected Parallax head")
+PY444
 verify_model() {
   [[ "$(wc -c < "$1")" -eq 766236295 && "$(shasum -a 256 < "$1" | cut -d " " -f 1)" == "$digest" ]]
 }
