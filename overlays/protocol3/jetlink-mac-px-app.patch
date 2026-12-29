@@ -271,3 +271,37 @@ diff --git a/JetlinkKit/Sources/JetlinkTRT/TensorRT.swift b/JetlinkKit/Sources/J
    }
  }
  
+diff --git a/JetlinkKit/Tests/JetlinkRegistryTests/ConformanceTests.swift b/JetlinkKit/Tests/JetlinkRegistryTests/ConformanceTests.swift
+--- a/JetlinkKit/Tests/JetlinkRegistryTests/ConformanceTests.swift
++++ b/JetlinkKit/Tests/JetlinkRegistryTests/ConformanceTests.swift
+@@ -45,12 +45,24 @@
+         continue
+       }
+       let index = try #require(parsed, "\(name): Python parses it")
+-      let models = (expected["models"]?.array ?? []).map { m in
+-        ModelIndex.Model(
+-          ref: m["ref"]?.string ?? "", oid: m["oid"]?.string ?? "", size: m["size"]?.int64 ?? -1, name: m["name"]?.string ?? "",
+-          shortName: m["short_name"]?.string ?? "", folder: m["folder"]?.string ?? "", buildTime: m["build_time"]?.string ?? "",
+-          pr: m["pr"]?.int64, is20Hz: m["is_20hz"]?.bool ?? false, generation: m["generation"]?.string ?? "",
+-          environment: m["environment"]?.string ?? "", runner: m["runner"]?.string ?? "")
++      let rows: [JSON] = expected["models"]?.array ?? []
++      let models: [ModelIndex.Model] = rows.map { m -> ModelIndex.Model in
++        let ref = m["ref"]?.string ?? ""
++        let oid = m["oid"]?.string ?? ""
++        let size = m["size"]?.int64 ?? -1
++        let name = m["name"]?.string ?? ""
++        let shortName = m["short_name"]?.string ?? ""
++        let folder = m["folder"]?.string ?? ""
++        let buildTime = m["build_time"]?.string ?? ""
++        let pr = m["pr"]?.int64
++        let is20Hz = m["is_20hz"]?.bool ?? false
++        let generation = m["generation"]?.string ?? ""
++        let environment = m["environment"]?.string ?? ""
++        let runner = m["runner"]?.string ?? ""
++        return ModelIndex.Model(
++          ref: ref, oid: oid, size: size, name: name, shortName: shortName,
++          folder: folder, buildTime: buildTime, pr: pr, is20Hz: is20Hz,
++          generation: generation, environment: environment, runner: runner)
+       }
+       #expect(index.default == expected["default"]?.string, "\(name)")
+       #expect(index.models == models, "\(name)")
