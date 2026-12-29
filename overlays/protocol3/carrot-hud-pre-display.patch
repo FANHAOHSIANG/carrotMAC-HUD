@@ -1,0 +1,157 @@
+diff --git a/openpilot/cereal/custom.capnp b/openpilot/cereal/custom.capnp
+index fb9af32..590f01a 100644
+--- a/openpilot/cereal/custom.capnp
++++ b/openpilot/cereal/custom.capnp
+@@ -45,6 +45,29 @@ struct CarrotMan @0x81c2f05a394cf4af {
+ 	vehicleNaviSpeed @30 : Int32;
+ 	vehicleNaviSectionActive @31 : Bool;
+ 	vehicleNaviAvailable @32 : Bool;
++	positionFixMonoTime @33 : UInt64; # original fix receipt, never renewed by dead reckoning
++	positionMonoTime @34 : UInt64; # time of the fused/predicted position
++	positionSource @35 :Text;
++	positionHeadingValid @36 :Bool;
++	externalNavigationActive @37 :Bool; # fresh external session, independent of camera/speed warnings
++	atcFixedTargetKph @38 :Float32;
++	atcCurveCandidateKph @39 :Float32; # 0 if no matched maneuver geometry
++	atcAdaptiveTargetKph @40 :Float32;
++	atcBroadCurveCandidateKph @41 :Float32;
++	vehicleNaviCurveCurrentSpeed @42 : Float32; # distance-adjusted 0x094/0x4BA/0x098 curve candidate at current position, kph; 0 when unavailable
++	vehicleNaviCurveIsRamp @43 : Bool; # true when the active curve candidate comes from a 0x098 branch ramp
++	vehicleNaviJunctionType @44 : UInt8; # 0 none, 1 diverge/fork, 2 merge
++	vehicleNaviJunctionSide @45 : UInt8; # 0 unknown, 1 left, 2 right
++	vehicleNaviJunctionDistance @46 : Int32; # meters to junction (0 while inside taper zone)
++	externalRouteActive @47 : Bool; # connected Carrot TBT/route owner; excludes Waze speed-only input
++	vehicleNaviAtcActive @48 : Bool; # current ATC guidance comes from stock navigation
++	preHud @49 :PreHud; # present only when the published cap is PRE
++	struct PreHud {
++		source @0 :Text; # sr or amap
++		distanceM @1 :UInt16;
++		targetKph @2 :UInt16; # ramp sign (SR) or current native proposal (AMap)
++		progressPct @3 :UInt8; # measured speed reduction, relative to PRE selection
++	}
+ }
+ 
+ struct CarrotNaviState @0xaedffd8f31e7b55d {
+diff --git a/openpilot/selfdrive/carrot/cluster/cluster_live.py b/openpilot/selfdrive/carrot/cluster/cluster_live.py
+index 45bdb7d..0afd991 100644
+--- a/openpilot/selfdrive/carrot/cluster/cluster_live.py
++++ b/openpilot/selfdrive/carrot/cluster/cluster_live.py
+@@ -415,6 +415,7 @@ class OpenpilotLiveSource:
+                 steering_output = steering_output_normalized * 100.0
+             steering_output_kind = "torque"
+ 
++        from openpilot.selfdrive.carrot.pre_display import live_pre
+         carrot_man = self._service_data("carrotMan")
+         desired_source = str(safe_get(carrot_man, "desiredSource", "") or "").strip()
+         navi_live = self._current_carrot_navi(time.monotonic())
+@@ -494,6 +495,7 @@ class OpenpilotLiveSource:
+             cruise_override_kph=cruise_override_kph,
+             cruise_override_label=cruise_override_label,
+             cruise_override_color_mode=cruise_override_color_mode,
++            pre_hud=live_pre(self.sm, time.monotonic()) if onroad else None,
+         )
+ 
+     def _live_cluster_alert(self, current_alert: ClusterAlert | None, onroad: bool) -> ClusterAlert | None:
+diff --git a/openpilot/selfdrive/carrot/cluster/cluster_models.py b/openpilot/selfdrive/carrot/cluster/cluster_models.py
+index 535a547..e4e14c2 100644
+--- a/openpilot/selfdrive/carrot/cluster/cluster_models.py
++++ b/openpilot/selfdrive/carrot/cluster/cluster_models.py
+@@ -514,6 +514,7 @@ class ClusterUiState:
+     cruise_override_kph: float | None = None
+     cruise_override_label: str | None = None
+     cruise_override_color_mode: int = 0
++    pre_hud: tuple | None = None  # local expiry and immutable PRE frame
+     recorded_cutin_active: bool = False
+     recorded_cutin_sound: bool = False
+     alert: ClusterAlert | None = None
+diff --git a/openpilot/selfdrive/carrot/cluster/cluster_renderer.py b/openpilot/selfdrive/carrot/cluster/cluster_renderer.py
+index d9c18b2..6cf9179 100644
+--- a/openpilot/selfdrive/carrot/cluster/cluster_renderer.py
++++ b/openpilot/selfdrive/carrot/cluster/cluster_renderer.py
+@@ -7294,7 +7294,21 @@ class ClusterUiRenderer:
+             rl_color(outline, 210),
+         )
+ 
++    def _draw_pre_strip(self, state: ClusterUiState) -> None:
++        item = getattr(state, 'pre_hud', None)
++        if item and state.onroad and self._cruise_set_visible(state):
++            from openpilot.selfdrive.carrot.pre_display import paint_pre
++            x, y = 132., 207.
++            def panel(dx, dy, w, h, radius, color):
++                self._rounded_rect(x + dx, y + dy, w, h, radius, color)
++
++            def label(value, dx, dy, size, color):
++                self._draw_text(value, x + dx, y + dy, size, color, anchor="center")
++
++            paint_pre(item, time.monotonic(), panel, label)
++
+     def _draw_speed_block(self, state: ClusterUiState, *, tpms_offset_x: float = 0.0) -> None:
++        self._draw_pre_strip(state)
+         theme = self._current_theme()
+         display_speed_kph = state.display_speed_kph if state.display_speed_kph is not None else state.speed_kph
+         speed_value = int(round(display_speed(clamp(display_speed_kph, 0.0, MAX_SPEED_KPH), self.is_metric)))
+diff --git a/openpilot/selfdrive/carrot/pre_display.py b/openpilot/selfdrive/carrot/pre_display.py
+new file mode 100644
+index 0000000..330a45c
+--- /dev/null
++++ b/openpilot/selfdrive/carrot/pre_display.py
+@@ -0,0 +1,59 @@
++"""Read one coherent PRE frame. No route, GPS or preview fallback."""
++from typing import NamedTuple
++
++
++class PreFrame(NamedTuple):
++  source: str
++  distanceM: int
++  capKph: int
++  targetKph: int
++  progressPct: int
++
++
++def read_pre(man):
++  try:
++    if man is None or man.desiredSource != 'pre':
++      return None
++    data = man.preHud
++    frame = PreFrame(data.source, data.distanceM, man.desiredSpeed, data.targetKph, data.progressPct)
++    if (frame.source in ('sr', 'amap') and all(type(x) is int for x in frame[1:])
++        and 0 < frame.distanceM <= 800 and 0 < frame.capKph <= 160
++        and 10 <= frame.targetKph <= 160 and 0 <= frame.progressPct <= 100):
++      return frame
++  except (AttributeError, ValueError, TypeError):
++    pass
++  return None
++
++
++def live_pre(sm, now):
++  """Use local receipt time, including the clock adjustment in the JetLink helper."""
++  try:
++    if sm.valid['carrotMan'] and sm.alive['carrotMan']:
++      stamp = sm.recv_time['carrotMan']
++      if stamp > 0 and 0 <= now-stamp < .35:
++        frame = read_pre(sm['carrotMan'])
++        if frame is not None:
++          return stamp + .35, frame
++  except (AttributeError, KeyError, TypeError, ValueError):
++    pass
++  return None
++
++
++def paint_pre(item, now, box, text):
++  """300 x 68 design units, painted outside persistent overlays. Fixed metric units."""
++  if not item or not 0 < item[0]-now <= .351:
++    return
++  p = item[1]
++  accent = (255, 184, 77, 255)
++  white = (248, 251, 255, 255)
++  box(0, 0, 300, 68, 11, (11, 23, 37, 245))
++  text('PRE   SR' if p.source == 'sr' else 'PRE   AMap', 65, 15, 17, accent)
++  text(f'{p.distanceM} m', 164, 15, 18, white)
++  text(f'{p.progressPct}%', 255, 15, 17, accent)
++  text(str(p.capKph), 62, 41, 29, white)
++  text('>', 119, 41, 21, (162, 186, 209, 255))
++  text(str(p.targetKph), 174, 41, 29, accent)
++  text('km/h', 252, 42, 16, white)
++  box(12, 59, 276, 5, 2, (57, 74, 92, 255))
++  if p.progressPct:
++    box(12, 59, 2.76*p.progressPct, 5, 2, accent)
