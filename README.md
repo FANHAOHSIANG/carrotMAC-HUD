@@ -1,5 +1,9 @@
 # carrotMAC-HUD
 
+## SR127 雙鏡頭物件辨識
+
+執行根目錄的 **03-Update.command** 會一併安裝或更新 SR 工具。第一次使用請先在 C4 關閉點火、回到待機畫面，再從 Finder 的「前往檔案夾」輸入 `~/CarrotMacHUD`，雙擊 **Start-SR-Acceleration.command**。依畫面核對配對碼。SR 建議選「自動」。[首次配對、選用登入啟動與停用說明](MacVision/SR-ACCEL.md)
+
 ## 更新與清理 Mac 空間
 
 下載並解壓 [main 工具包](https://github.com/FANHAOHSIANG/carrotMAC-HUD/archive/refs/heads/main.zip)，保留整個目錄。請用新版入口，舊版 03 不會自動取得新版入口本身。只清理舊暫存不必先更新 App。

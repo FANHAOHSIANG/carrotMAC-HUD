@@ -1,5 +1,7 @@
 # Mac 外接 HUD 立體物件測試版
 
+SR127 雙鏡頭辨識使用獨立的 Mac 配對與啟動器，請見 [SR 設定說明](SR-ACCEL.md)。
+
 Mac 第一次設定時先停止舊版辨識、退出 Jetlink，再雙擊根目錄的 `Start-IONIQ5-HUD.command`。完成後開啟 Jetlink。之後登入同一 macOS 帳號時，Mac Vision 會在背景等待 ROAD 影像。安裝後可移動下載資料夾。最近的解析度、幀率與 HUD 回報記錄在 `~/Library/Application Support/CarrotMacVision/worker.log`。執行根目錄的 `Disable-Mac-Vision-Autostart.command` 可立即停止背景辨識並取消登入啟動。
 
 需要即時預覽視窗時，先停用背景辨識。停車時退出 Jetlink 與 HUD helper，解壓縮測試分支，開啟 Start-Mac-Vision.command。需要 Python 3.10 或更新、原有 CarrotMacHUD 與網路下載依賴及權重。保持終端機開啟，重新啟動 Jetlink，使用有 3D 車道的模式。道路預覽與相機校正都需要有效。物件出現於原有車道場景。Mac 以 CPU 執行 YOLO11n 和 Safety Cone 模型，首次載入可能較慢。

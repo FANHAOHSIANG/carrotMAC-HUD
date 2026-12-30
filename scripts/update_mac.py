@@ -63,6 +63,12 @@ def main():
         except OSError as exc:
             print(f'無法標記備份，將保留供手動管理。{exc}')
         print(f'更新完成，舊版備份：{backup}\n之後直接開原本的修改版 Jetlink.app。')
+        # Old 03 launchers run this file from a fresh main checkout, which is removed after the build.
+        # Keep the SR launcher and worker outside that checkout, including on existing installations.
+        try:
+            run(sys.executable, root / 'MacVision/sr_install.py', '--update')
+        except (OSError, subprocess.CalledProcessError):
+            print('SR 雙鏡頭工具更新失敗。可從 main 的 MacVision 資料夾重試，JetLink 更新已完成。', file=sys.stderr)
         run('open', app.parent)
 
 
