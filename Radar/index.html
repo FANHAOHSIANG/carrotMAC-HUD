@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CarrotMacHUD · 雷達診斷</title>
+<style>
+[hidden]{display:none!important}*{box-sizing:border-box}body{margin:0;background:#0c131c;color:#e5edf7;font:15px/1.55 -apple-system,BlinkMacSystemFont,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1140px;padding:26px;margin:auto}h1{font-size:27px;margin:0}h2{font-size:17px;margin:0 0 12px}
+header,.bar,.metric,.line{display:flex;gap:12px;align-items:center;flex-wrap:wrap}header,.line{justify-content:space-between}
+small,label,footer,p,th{color:#a2b4cc;font-size:13px}small{letter-spacing:1px}header{margin:0 0 18px}
+article,.tools{background:#141f2d;padding:18px;border:1px solid #273649;border-radius:14px;margin:12px 0}
+button,select{background:#213149;color:inherit;border:1px solid #40546b;border-radius:9px;padding:9px;font:inherit;max-width:100%}
+button{cursor:pointer}button:hover{border-color:#53dbca}button:disabled{opacity:.4;cursor:default}input{accent-color:#53dbca;flex:1;min-width:120px}
+#mode{color:#f7c678}#mode.on,.mint{color:#61e4ce}#clock{font-family:monospace}
+.metric{justify-content:space-between;margin:18px 0;gap:8px}.metric div{background:#0c1622;padding:10px 15px;border-radius:10px;flex:1;white-space:nowrap}
+b{display:block;font-size:22px}#compare .bar{margin-top:10px;font-size:14px}#playbar{margin-top:12px}#playbar[hidden]{display:none}.columns{display:grid;grid-template-columns:1fr 1fr;gap:12px}.columns article{margin:0;min-width:0}
+table{width:100%;border-collapse:collapse}td,th{text-align:right;padding:6px;border-bottom:1px solid #283444}td:first-child,th:first-child{text-align:left}
+.scroll{overflow:auto;max-height:335px}.chips{display:flex;gap:8px;flex-wrap:wrap}.chip{background:#0d1723;flex:1;text-align:center;border-radius:8px;padding:7px}
+.chip.hot{color:#ffcf86;border:1px solid #e7aa50}code{overflow-wrap:anywhere;display:block;font-size:12px;color:#a1b8d1}
+.raw{padding:6px 0;border-bottom:1px solid #263545}.raw span{font-size:12px;color:#abdcca}#err{color:#ffb08b}a{color:#8dd5ff}
+#chart{width:100%;max-height:300px}p{margin:8px 0 0}footer{padding:8px 0}
+@media(max-width:760px){main{padding:14px}.columns{grid-template-columns:1fr}.metric div{padding:8px}article,.tools{padding:13px}td,th{font-size:12px;padding:4px}b{font-size:18px}}
+</style>
+<main>
+<header><div><small>CARROT MAC HUD　/　IONIQ 5</small><h1>雷達診斷</h1></div><div><strong id="mode">等候 JetLink</strong><div id="clock"></div></div></header>
+<section class="tools">
+<div class="bar"><button id="go">即時</button><select id="files" aria-label="選擇紀錄"><option value="">選取本機紀錄回放</option></select><button id="refresh">更新清單</button><a id="save" hidden download>下載紀錄</a></div>
+<div class="bar" id="playbar" hidden><button id="play">播放</button><input aria-label="回放時間" type="range" id="seek" min="0" max="1" step="any" value="0"><output id="at"></output><select aria-label="跳至事件" id="markers"></select></div>
+<div id="compare"></div><p id="status"></p><div id="err" role="alert"></div>
+</section>
+<div class="metric" id="metrics"></div>
+<div class="columns"><article><h2>物件位置　<span class="mint" id="count"></span></h2>
+<svg id="chart" viewBox="0 0 360 274" role="img" aria-label="雷達物件前後位置示意圖"></svg>
+<p>上方為車頭。橫向左正右負，位置依雷達座標顯示。青色為前方，紫色為角雷達來源，黃色為 SCC。</p>
+</article><article><h2>停車警示候選碼</h2><div class="chips" id="groups"></div>
+<p id="park"></p><p>F、R 為觀察到的前進與倒車群組。編號未對應實體探頭，數字沒有公分單位。</p>
+<h2 style="margin-top:18px">原始 CAN　<small>BUS 0</small></h2>
+<div id="raw"></div><p id="rear"></p></article></div>
+<article><div class="line"><h2>已量測目標</h2><small id="origin"></small></div>
+<div class="scroll"><table><thead><tr><th>來源</th><th>ID</th><th>縱向 m</th><th>橫向 m</th><th>相對 m/s</th></tr></thead><tbody id="points"></tbody></table></div>
+<p>相對速度負值表示縱向相對位置正在減少。畫面只列來源提供的量測點，不延伸失去追蹤的物件。</p></article>
+<footer>離線研究與紀錄核對用。未收到資料、碼值 0 或無警示均無法證明車側淨空。<br>
+自動匯入資料夾　~/CarrotMacHUD/Radar/Inbox　·　請放入完整的 rlog.zst 或 Carrot 行車紀錄 ZIP。</footer>
+</main><script src="/page.js"></script></html>

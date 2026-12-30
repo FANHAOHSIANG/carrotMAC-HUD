@@ -1,5 +1,9 @@
 # carrotMAC-HUD
 
+## 雷達診斷與 rlog 回放
+
+已安裝 Mac HUD 的使用者可直接雙擊 **06-Radar.command**，將 `rlog.zst` 或行車紀錄 ZIP 放進自動開啟的 Inbox，待匯入後在本機頁面按「更新清單」。C4 維持原分支。即時記錄只使用現有 JetLink 快照，四組原始 CAN 由 rlog 提供。使用 **07-Stop-Radar.command** 停用。[操作與資料保留說明](Radar/README.md)
+
 ## 更新與清理 Mac 空間
 
 下載並解壓 [main 工具包](https://github.com/FANHAOHSIANG/carrotMAC-HUD/archive/refs/heads/main.zip)，保留整個目錄。請用新版入口，舊版 03 不會自動取得新版入口本身。只清理舊暫存不必先更新 App。
