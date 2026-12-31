@@ -1,32 +1,43 @@
-# carrotMAC-HUD
+# CarrotMacHUD · Springbock PX 和 Parallax V4.4.6 台架版
+
+這個分支只供 Mac 合成輸入測試，以及與車輛完全斷開的 C4 台架。請勿接車行駛。預測模型可能在紅燈時提早起步、未停讓行人或錯過出口。本版未驗證道路控制、接管或連線中斷時的車輛行為。
+
+[下載 Mac 台架工具包](https://github.com/FANHAOHSIANG/carrotMAC-HUD/archive/refs/heads/test/px446-springbock-mac-bench-20261231.zip) · [固定版本的主機端程式與台架條件](https://github.com/FANHAOHSIANG/openpilot-carrot/blob/cff0fe691a51549aff0ddd43309cd9e39186b2ea/tools/jetlink/research/MAC_PX_USB.zh-TW.md)
+
+## 模型配對
+
+標準 Springbock PX 提供視覺特徵，Parallax V4.4.6 以這些特徵及歷史資料預測行駛軌跡。V4.4.4 共用同一份視覺 ONNX，兩版的預測權重和連線識別各自不同。一般 Springbok、N16、NOO v8 及 V4.4.4 主機都不能代替本次配對。本版不提供 NOO 導航。
+
+| 項目 | 預期內容 |
+| --- | --- |
+| Mac | Apple Silicon，原生 Python 3.12、Git、CoreML |
+| C4 候選擇一 | [1221 HUD 台架版](https://github.com/FANHAOHSIANG/openpilot-carrot/tree/test/px446-springbock-1221-bench-20261231) 或 [長期 Test 台架版](https://github.com/FANHAOHSIANG/openpilot-carrot/tree/test/px446-springbock-long-bench-20261231) |
+| 視覺 ONNX | SHA-256 開頭 `74830595ed42` |
+| 預測權重 | SHA-256 開頭 `b339df9b9a14` |
+| 標準連線識別 | `carrot_parallax_v446_ready1` |
+
+## 先在 Mac 上單機測試
+
+拔除 C4，解壓縮整份工具包，執行本版 `06-Parallax-Mac.command`。程式會核對固定的主機端程式、模型規格及完整 SHA-256。若本機沒有相同雜湊的視覺模型，會下載約 766 MB。此步驟不開啟 USB，也不安裝 App。
+
+每輪使用 81 幀合成輸入，暖機後測兩種模式各 20 幀，並檢查退出與重設。報告存於 `~/Parallax-Mac446.XXXXXXXX/report.json`，每次的目錄尾碼不同。核對 `profile`、`weights` 及 `late_frames`。40 幀均需低於 50 ms，台架連線另需確認實體 Mac。單機數據不含 USB、攝影機或 C4 排程。報告的 `bench_only` 固定為 true，`ready_for_driving` 固定為 false。
+
+## 獨立的 JetLink App
+
+已安裝 CarrotMacHUD 和 HUD helper 的 Mac 可使用支援 Swift 6.2 的 Xcode 建置台架 App。先退出舊 App、停止 HUD helper，斷開 USB，再執行本工具包的 `03-Update.command`。程式會測試並建置固定版 JetLink 0.11.2，另存至 `~/CarrotMacHUD/px-446-bench/Jetlink.app`。這個步驟不啟動 App，保留既有 JetLink、V4.4.4 啟動程式、登入服務及還原目標。重建時會保留上一份獨立台架目錄。
+
+測試時只允許一個 USB 主機。共用模式由獨立 App 處理 USB v3，再透過本機通道交給 V4.4.6 背景程序。不支援 Auto、Wi-Fi 或同時啟動 `--usb-bench`。請核對 `~/Library/Logs/CarrotMacPX446/worker.log` 及其旁的 `bench.XXXXXXXX/report.json`。版本、權重或限時檢查不符時會停止該次 PX 配對。回到原版時，先退出台架 App 並斷開 USB，再開啟原有 App，無須還原備份。
+
+---
+
+<details>
+<summary>其他版本與舊版安裝文件，僅供查閱。以下 03 和 04 說明不適用於本台架工具包。</summary>
 
 ## HUD 1221 的 N16 Nav 測試
 
 [下載模型與回放台灣路線](N16-Nav-TW.md) · [Mac 1221 工具包](https://github.com/FANHAOHSIANG/carrotMAC-HUD/archive/refs/heads/test/c4-hud-upstream-candidate-20261221.zip)
 
-要測 N16，請使用一般 JetLink Models 與 `07-N16-Nav.command`。下方的共用 Parallax 是另一種模式。SR 108 可獨立回放選定路線，尚未將 Valhalla 指令送往行車控制。
-
-## 1221 測試版的 Parallax V4.4.4 和 Carrot 巡航
-
-[下載 1221 工具包](https://github.com/FANHAOHSIANG/carrotMAC-HUD/archive/refs/heads/test/c4-hud-upstream-candidate-20261221.zip) · [C4 對應版本與台架條件](https://github.com/FANHAOHSIANG/openpilot-carrot/blob/63a86e8588c9194c65f7cc40da37731214b84d47/tools/jetlink/research/MAC_PX_USB.zh-TW.md)
-
-先拔除 C4，執行 `bash 06-Parallax-Mac.command`。核對報告中的 `profile` 為 `carrot_parallax_v444_bsd`，`weights` 開頭為 `abd67d55d1fc`，且 `late_frames` 為 0。這是合成輸入測試。App、背景程序與 C4 必須一起更新。Mac 套件固定使用 1221 的主機端程式，兩個 C4 分支共用相同通訊格式。請勿混用舊版工具包。V4.4.4 可能在紅燈時提早起步或未停讓行人，請勿用於道路駕駛。
-
-### 在一般 JetLink App 同時測 PX、Mac HUD 和辨識
-
-此頁上方是 1221 測試版說明。僅供與車輛完全斷開的 C4 台架。未驗證實車或 M4 同時負載。下方 main 和 stable 的更新入口不含這個實驗。
-
-1. 在已裝好 CarrotMacHUD 的 Apple Silicon Mac 安裝原生 Python 3.12、Git 與支援 Swift 6.2 的 Xcode。退出 JetLink 和 HUD helper，解壓本頁上方的 1221 工具包，執行這一份的 `03-Update.command`。會編譯測試 App，安裝本機 PX 啟動程式及 Mac Vision 登入服務。
-2. C4 使用已整合 V4.4.4 的 1221 HUD 或長期 Test 分支，熄火後選用標準 Parallax V4.4.4 和 USB 模式。到 Carrot Web 的「Mac 外接 HUD」啟用「JetLink App 內 Parallax V4.4.4」和 Mac HUD。選擇有 3D 車道的版面，例如模式七。完成後重新啟動 C4 和更新過的 JetLink App。只開一個 App，不要另啟獨立 USB 主機。此模式不支援 Auto、Wi-Fi 或 NOO v8。
-3. App 透過 USB v3 處理 HUD 和導航，將 PX 請求交給本機獨立程序。第一次會下載指定版本程式、Python 依賴與約 766 MB 的 ONNX。準備期間 C4 可能重試連線。檢查 `~/Library/Logs/CarrotMacPX/worker.log` 與同目錄的 bench 報告。循序與並行各跑相同 81 幀。只有輸出逐值一致、並行的中位數和 P95 都改善且逾時不增加時才採用並行。若所選方式的檢查不通過、40 個計時樣本有任一達到 50 ms 或回覆異常，PX 連線會停止。這些檢查不包含完整 USB 往返。
-4. [Mac Vision 設定和雙 HUD 回傳](MacVision/README.md) 均由 Carrot Web 控制。回傳 C4 需要可信任的私人區網、有效相機校正和持續運作的 Mac 3D 面板。設定在熄火並收到新鮮 USB 快照後套用。App 內原有的 Models 選擇不會被覆寫。
-5. 回復一般模型時，熄火關閉共用 PX 選項，改選先前配對的一般模型，再重啟兩端。`06-Parallax-Mac.command` 保留為獨立測試，單獨執行只測本機，手動指定 `--usb-bench` 才會獨占 USB，該模式需先退出 App。
-
-### 測量共用 USB 的負載
-
-在隔離台架上依照[長時間測試說明](https://github.com/FANHAOHSIANG/openpilot-carrot/blob/63a86e8588c9194c65f7cc40da37731214b84d47/tools/jetlink/research/MAC_PX_USB.zh-TW.md)執行 10 分鐘測試。單獨執行 `06-Parallax-Mac.command` 只會比較本機延遲，無法驗證 USB 和雙 HUD。
-
-Mac Vision 沿用 Carrot Web 的選項，依 C4 回報的 USB 往返峰值自動調整。若每秒峰值達 39 或 44 ms，主鏡頭辨識上限分別降到 8 或 4 FPS，廣角辨識與佔用運算交錯進行。達 48 ms 時主鏡頭限為 2 FPS，暫停廣角辨識與佔用。連續三個較快的有效區間才回升一級。缺少新鮮影像時不會補送舊結果。這些限制只調整顯示工作，巡航的 50 ms 條件維持不變。
+要測 N16，請使用一般 JetLink Models 與 `07-N16-Nav.command`。本頁的共用 Parallax 是另一種模式。SR 108 可獨立回放選定路線，尚未將 Valhalla 指令送往行車控制。
 
 ## 更新與清理 Mac 空間
 
@@ -304,3 +315,5 @@ https://github.com/zoompilot/jetlink/commit/51ffd10825d9704f21293dc51d08244e8af8
 ## 科技 AR 定速光流（審查候選）
 
 原有 Mac 速度光效開啟、低／中強度即允許一般速度光流；快速流光必須達到原門檻才取代它。不修改加速度門檻、JetLink 推理或原生警告。新共用光流需要新鮮有效車況、D 檔、3D 版面且無煞車／警告／方向燈等抑制條件。保留兩款快速流光及其他主題；本輪主打科技 AR。未經完整原生輸出與實機驗證不得升級 stable。
+
+</details>

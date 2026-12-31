@@ -1,9 +1,13 @@
 name: 1221 Mac Parallax package and CoreML
 on:
   push:
-    branches: [test/c4-hud-upstream-candidate-20261221]
+    branches: [test/c4-hud-upstream-candidate-20261221, test/px446-springbock-mac-bench-20261231]
     paths:
+      - '03-Update.command'
       - '06-Parallax-Mac.command'
+      - 'scripts/update_mac.py'
+      - 'scripts/mac_maintenance.py'
+      - 'tests/test_px446_bench.py'
       - 'overlays/protocol3/jetlink-mac-px-app.patch'
       - 'scripts/prepare_upstream.py'
       - 'scripts/run_mac_update.sh'
@@ -28,6 +32,7 @@ jobs:
           launcher=06-Parallax-Mac.command
           test -x "$launcher"
           bash -n "$launcher"
+          python -m unittest discover -s tests -p test_px446_bench.py
           rev=$(sed -n "s/^rev='\\([0-9a-f]\\{40\\}\\)'/\\1/p" "$launcher")
           test -n "$rev"
           export DIGEST=$(sed -n "s/^digest='\\([0-9a-f]\\{64\\}\\)'/\\1/p" "$launcher")

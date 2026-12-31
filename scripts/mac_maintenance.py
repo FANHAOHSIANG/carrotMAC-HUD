@@ -161,7 +161,7 @@ def run_build(release, state):
         raise
 
 
-def update(base):
+def update(base, *, preserve_backups=False):
     free = shutil.disk_usage(base).free
     print(f'可用空間 {free / GIB:.2f} GiB', flush=True)
     if free < MIN_FREE:
@@ -177,15 +177,16 @@ def update(base):
     try:
         with exclusive(base / 'update/update.lock'):
             remove(base, release, identity)
-            for backup in old_backups(base, manual=False):
-                remove(base, backup, (backup.stat().st_dev, backup.stat().st_ino))
+            if not preserve_backups:
+                for backup in old_backups(base, manual=False):
+                    remove(base, backup, (backup.stat().st_dev, backup.stat().st_ino))
     except (ValueError, OSError) as exc:
         print(f'更新已完成，清理未完成。可稍後執行 05-Cleanup.command。{exc}')
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('action', choices=('update', 'cleanup'))
+    parser.add_argument('action', choices=('bench', 'cleanup'))
     parser.add_argument('--dry-run', action='store_true')
     args = parser.parse_args()
     if sys.platform != 'darwin':
@@ -201,7 +202,7 @@ def main():
         if args.action == 'cleanup':
             cleanup(base, args.dry_run)
         elif not args.dry_run:
-            update(base)
+            update(base, preserve_backups=True)
 
 
 if __name__ == '__main__':
