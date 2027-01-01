@@ -171,6 +171,13 @@ def main():
             if args.background:
                 raise SystemExit(75)
             raise SystemExit("Mac Vision 已在執行。如需預覽，請先關閉登入自動啟動。")
+    if not args.video:
+        try:
+            import threading
+            from dm_worker import run as dm_run
+            threading.Thread(target=dm_run,args=(CACHE,),name="dm-window",daemon=True).start()
+        except ImportError:
+            log("DM worker unavailable, using local C4")
     if args.video and args.video.resolve() == Path(args.output).resolve():
         parser.error("Use a separate output file")
     from crosswalk import Crosswalk
