@@ -436,7 +436,37 @@ def draw_cruise_background(rl,renderer,state):
         draw_flow_stroke(rl,x*w,y*h,xx*w,yy*h,width*h/480.,rgb,alpha,soft=HUD_THEME=="ar")
 
 
+def dm_edges(state, snapshot, now):
+    if (not snapshot or not getattr(state,'onroad',False) or getattr(state,'alert',None) is not None
+            or not getattr(state,'gear_valid',False) or getattr(state,'gear_text',None)!='D'):
+        return ()
+    received,record=snapshot
+    dm=record.get('dmWindow')
+    if not 0 <= now-received < .3:
+        return ()
+    if (not isinstance(dm,list) or len(dm)!=3 or type(dm[0]) is not bool or type(dm[1]) is not bool
+            or type(dm[2]) is not int or not 0 <= (now-received)*1000 < dm[2] <= 300):
+        dm=(False,False)
+    return tuple(2 if getattr(state,key,False) else int(dm[i]) for i,key in enumerate(('left_blindspot','right_blindspot')))
+
+
+def draw_dm_edges(rl,renderer,state):
+    import sys, time
+    reader=getattr(sys.modules.get('hud_protocol'),'read_snapshot',None)
+    if not reader:
+        return
+    try:
+        for i,level in enumerate(dm_edges(state,reader(),time.monotonic())):
+            if level:
+                x=int(renderer.width)-10 if i else 0
+                color=rl.Color(255,55,55,245) if level==2 else rl.Color(255,153,25,245)
+                rl.draw_rectangle(x,int(renderer.height*.28),10,int(renderer.height*.44),color)
+    except (AttributeError,TypeError,ValueError,OSError,OverflowError):
+        return
+
+
 def draw_background(rl,renderer,state):
+    draw_dm_edges(rl,renderer,state)
     from hud_style import HUD_THEME,MOTION_OPTIONS
     from hud_visible_warp import monitor_safe_segments
     gate=getattr(renderer,'_mac_warp_gate',None)
