@@ -312,6 +312,8 @@ def selected_streaks(cx, phase, amount, theme, level, night, navigation, *, styl
 def tick_renderer(renderer,s,now):
     from hud_style import refresh_remote
     refresh_remote(now)
+    from hud_style import dm_snapshot
+    renderer._dm_edges=dm_edges(s,dm_snapshot(),now)
     from hud_style import HUD_THEME, MOTION_OPTIONS
     gate=getattr(renderer,'_mac_warp_gate',None)
     if gate is None or (gate.on_accel, gate.off_accel, gate.dwell_s) != WARP_THRESHOLDS:
@@ -451,12 +453,8 @@ def dm_edges(state, snapshot, now):
 
 
 def draw_dm_edges(rl,renderer,state):
-    import sys, time
-    reader=getattr(sys.modules.get('hud_protocol'),'read_snapshot',None)
-    if not reader:
-        return
     try:
-        for i,level in enumerate(dm_edges(state,reader(),time.monotonic())):
+        for i,level in enumerate(getattr(renderer,'_dm_edges',())):
             if level:
                 x=int(renderer.width)-10 if i else 0
                 color=rl.Color(255,55,55,245) if level==2 else rl.Color(255,153,25,245)

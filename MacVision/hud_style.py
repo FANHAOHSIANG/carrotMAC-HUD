@@ -628,6 +628,18 @@ def remote_warp(values, local):
     return {b"1": False, b"2": True}.get(raw, local)
 
 
+def dm_snapshot():
+    """Read the existing JetLink HUD cache. No new connection or camera access."""
+    import sys
+    reader=getattr(sys.modules.get("hud_protocol"), "read_snapshot", None)
+    if reader is not None:
+        try:
+            return reader()
+        except (OSError, AttributeError, TypeError, ValueError):
+            return None
+    return None
+
+
 def refresh_remote(now=None):
     """Apply a complete fresh snapshot at a display-only polling boundary."""
     global _remote_next, HUD_THEME, HUD_PANEL, PHOTO_ENABLED, PHOTO_OPACITY
